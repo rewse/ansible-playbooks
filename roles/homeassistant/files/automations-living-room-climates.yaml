@@ -1239,7 +1239,7 @@
   alias: "Sync Floor Heater Operation Status"
   description: >-
     Keep the living room and study floor heater operation statuses synchronized
-    after either status remains stable for 10 seconds.
+    with the more recent change after it remains stable for 10 seconds.
   triggers:
     - id: living_room_off
       trigger: state
@@ -1265,6 +1265,16 @@
       to: "on"
       for:
         seconds: 10
+  conditions:
+    # A trigger fires 10 seconds after its change, by which time the other
+    # switch may have changed more recently; follow only the newer change.
+    - condition: template
+      value_template: >-
+        {% if trigger.entity_id == 'switch.living_room_floor_heater_south_operation_status' %}
+          {{ trigger.to_state.last_changed > states.switch.living_room_floor_heater_north_operation_status.last_changed }}
+        {% else %}
+          {{ trigger.to_state.last_changed > states.switch.living_room_floor_heater_south_operation_status.last_changed }}
+        {% endif %}
   actions:
     - choose:
         - conditions:
