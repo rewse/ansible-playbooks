@@ -20,6 +20,8 @@ darwin_extra_casks:
   - steelseries-gg
   - ticktick
 
+darwin_sshd_port: 31022
+
 darwin_sshd_authorized_keys:
   # Rex for iOS on the iPhone.
   - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCAzliRBVJsNQ/W5Ap+37N3VCseoAEIAc5WZHI9GkYB9XNGcfXwV89g8IqRTDqkAX/4+v6316qAvDi0MtqlR/kQ= rex@atom

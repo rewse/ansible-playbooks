@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+{{ ansible_managed | comment('xml') }}
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{{ darwin_sshd_daemon_label }}</string>
+
+    <key>Program</key>
+    <string>/usr/libexec/sshd-keygen-wrapper</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>sshd-keygen-wrapper</string>
+    </array>
+
+    <key>inetdCompatibility</key>
+    <dict>
+        <key>Instances</key>
+        <integer>42</integer>
+        <key>Wait</key>
+        <false/>
+    </dict>
+
+    <key>POSIXSpawnType</key>
+    <string>Interactive</string>
+
+    <key>EnableTransactions</key>
+    <false/>
+
+    <key>EnablePressuredExit</key>
+    <false/>
+
+    <key>MaterializeDatalessFiles</key>
+    <true/>
+
+    <key>Sockets</key>
+    <dict>
+        <key>Listeners</key>
+        <dict>
+            <key>SockServiceName</key>
+            <string>{{ darwin_sshd_port }}</string>
+        </dict>
+    </dict>
+
+    <key>StandardErrorPath</key>
+    <string>/dev/null</string>
+</dict>
+</plist>

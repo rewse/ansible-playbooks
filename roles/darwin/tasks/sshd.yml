@@ -31,3 +31,100 @@
   loop_control:
     label: "{{ item.split()[-1] }}"
   when: darwin_sshd_authorized_keys is defined
+
+# Apple's com.openssh.sshd listens on port 22 only, and SIP protects its plist,
+# so another port is served by this launch daemon. It runs the same wrapper,
+# which reads the same sshd configuration, and stays loaded whatever the
+# Remote Login switch says.
+- name: sshd | Check key-only configuration for the port
+  ansible.builtin.assert:
+    that:
+      - darwin_sshd_authorized_keys is defined
+    fail_msg: darwin_sshd_port needs darwin_sshd_authorized_keys, which makes sshd accept only keys.
+    quiet: true
+  when: darwin_sshd_port is defined
+
+- name: sshd | Check launch daemon file
+  ansible.builtin.stat:
+    path: "{{ darwin_sshd_daemon_path }}"
+    get_checksum: false
+  register: __darwin_sshd_daemon_file
+
+# /Library/LaunchDaemons needs root. A check-mode render without become finds
+# out whether the daemon differs, so a run that changes nothing does not ask
+# for the become password; run the playbook with -K when it differs.
+- name: sshd | Check launch daemon
+  ansible.builtin.template:
+    src: jp.rewse.sshd.plist.j2
+    dest: "{{ darwin_sshd_daemon_path }}"
+    owner: root
+    group: wheel
+    mode: "0644"
+  check_mode: true
+  register: __darwin_sshd_daemon
+  when: darwin_sshd_port is defined
+
+# No module reads launchd state without root; launchctl print does.
+- name: sshd | Check launch daemon state
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - print
+      - system/{{ darwin_sshd_daemon_label }}
+  register: __darwin_sshd_daemon_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: sshd | Copy launch daemon
+  ansible.builtin.template:
+    src: jp.rewse.sshd.plist.j2
+    dest: "{{ darwin_sshd_daemon_path }}"
+    owner: root
+    group: wheel
+    mode: "0644"
+    validate: /usr/bin/plutil -lint %s
+  become: true
+  register: __darwin_sshd_daemon_copy
+  when:
+    - darwin_sshd_port is defined
+    - __darwin_sshd_daemon is changed
+
+# No module manages system launch daemons without root for every query, so
+# launchctl is called directly. launchd keeps the definition it loaded, so a
+# changed plist is unloaded and loaded again. Unloading can end the SSH sessions
+# the daemon started, so apply a plist change from a local session; a run
+# from an SSH session on this port may stop before the load, leaving no SSH.
+- name: sshd | Unload launch daemon
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - bootout
+      - system/{{ darwin_sshd_daemon_label }}
+  become: true
+  changed_when: true
+  when:
+    - __darwin_sshd_daemon_state.rc == 0
+    - __darwin_sshd_daemon_copy is changed or darwin_sshd_port is not defined
+
+- name: sshd | Load launch daemon
+  ansible.builtin.command:
+    argv:
+      - launchctl
+      - bootstrap
+      - system
+      - "{{ darwin_sshd_daemon_path }}"
+  become: true
+  changed_when: true
+  when:
+    - darwin_sshd_port is defined
+    - __darwin_sshd_daemon_state.rc != 0 or __darwin_sshd_daemon_copy is changed
+
+- name: sshd | Remove launch daemon
+  ansible.builtin.file:
+    path: "{{ darwin_sshd_daemon_path }}"
+    state: absent
+  become: true
+  when:
+    - darwin_sshd_port is not defined
+    - __darwin_sshd_daemon_file.stat.exists

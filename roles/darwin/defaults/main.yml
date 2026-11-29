@@ -8,3 +8,6 @@ darwin_extra_mas_apps: []
 # it also makes sshd accept only keys; hosts without it get no sshd changes.
 # darwin_sshd_authorized_keys:
 #   - ecdsa-sha2-nistp256 AAAA... iphone
+# Port a launch daemon serves SSH on. Setting it places the daemon; removing
+# it unloads and deletes the daemon.
+# darwin_sshd_port: 31022
