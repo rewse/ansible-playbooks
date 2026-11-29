@@ -89,6 +89,12 @@
   tags:
     - ubuntu_agent_browser
 
+- name: Import hugo tasks
+  ansible.builtin.import_tasks: hugo.yml
+  tags:
+    - ubuntu_hugo
+    - update
+
 - name: Import lightpanda tasks
   ansible.builtin.import_tasks: lightpanda.yml
   tags:
