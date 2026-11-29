@@ -2,13 +2,27 @@
 """Contract tests for the darwin role's sshd component."""
 
 import pathlib
+import plistlib
 import unittest
 
+import jinja2
 import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROLE = REPO_ROOT / "roles" / "darwin"
 CONFIG = ROLE / "files" / "000-key-only.conf"
+TEMPLATE = ROLE / "templates" / "jp.rewse.sshd.plist.j2"
+
+
+def render_daemon(port: int) -> dict:
+    env = jinja2.Environment()
+    env.filters["comment"] = lambda s, style: f"<!-- {s} -->"
+    text = env.from_string(TEMPLATE.read_text()).render(
+        ansible_managed="Ansible managed",
+        darwin_sshd_daemon_label="jp.rewse.sshd",
+        darwin_sshd_port=port,
+    )
+    return plistlib.loads(text.encode())
 
 
 def tasks() -> list[dict]:
@@ -78,9 +92,15 @@ class SshdTest(unittest.TestCase):
         )
         self.assertNotIn("become", keys)
 
-    def test_every_task_skips_without_keys(self):
-        for t in tasks():
-            self.assertIn("darwin_sshd_authorized_keys is defined", when_text(t))
+    def test_key_tasks_skip_without_keys(self):
+        for name in (
+            "sshd | Check key-only configuration",
+            "sshd | Copy key-only configuration",
+            "sshd | Authorize keys",
+        ):
+            self.assertIn(
+                "darwin_sshd_authorized_keys is defined", when_text(task(name))
+            )
 
     def test_component_is_imported_with_its_tag(self):
         imports = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text())
@@ -102,6 +122,119 @@ class SshdTest(unittest.TestCase):
         for path in (REPO_ROOT / "inventory").rglob("*.yml"):
             if path != personal:
                 self.assertNotIn("darwin_sshd_authorized_keys", path.read_text())
+
+    def test_daemon_listens_on_the_configured_port(self):
+        plist = render_daemon(31022)
+        self.assertEqual(plist["Label"], "jp.rewse.sshd")
+        self.assertEqual(plist["Program"], "/usr/libexec/sshd-keygen-wrapper")
+        self.assertEqual(plist["ProgramArguments"], ["sshd-keygen-wrapper"])
+        self.assertEqual(plist["inetdCompatibility"], {"Wait": False})
+        self.assertEqual(plist["Sockets"]["Listeners"], {"SockServiceName": "31022"})
+
+    def test_template_names_its_manager(self):
+        self.assertIn(
+            "{{ ansible_managed | comment('xml') }}",
+            TEMPLATE.read_text().splitlines()[2],
+        )
+
+    def test_daemon_constants(self):
+        names = yaml.safe_load((ROLE / "vars" / "main.yml").read_text())
+        self.assertEqual(names["darwin_sshd_daemon_label"], "jp.rewse.sshd")
+        self.assertEqual(
+            names["darwin_sshd_daemon_path"],
+            "/Library/LaunchDaemons/jp.rewse.sshd.plist",
+        )
+
+    def test_daemon_is_copied_only_when_it_differs(self):
+        probe = task("sshd | Check launch daemon")
+        self.assertIs(probe["check_mode"], True)
+        self.assertNotIn("become", probe)
+        self.assertEqual(probe["register"], "__darwin_sshd_daemon")
+        copy = task("sshd | Copy launch daemon")
+        self.assertTrue(copy["become"])
+        self.assertIn("__darwin_sshd_daemon is changed", when_text(copy))
+        self.assertIn("darwin_sshd_port is defined", when_text(copy))
+        module = copy["ansible.builtin.template"]
+        for t in (probe["ansible.builtin.template"], module):
+            self.assertEqual(
+                (t["src"], t["dest"], t["owner"], t["group"], t["mode"]),
+                (
+                    "jp.rewse.sshd.plist.j2",
+                    "{{ darwin_sshd_daemon_path }}",
+                    "root",
+                    "wheel",
+                    "0644",
+                ),
+            )
+        self.assertEqual(module["validate"], "/usr/bin/plutil -lint %s")
+        self.assertEqual(copy["register"], "__darwin_sshd_daemon_copy")
+
+    def test_daemon_state_is_read_without_root(self):
+        state = task("sshd | Check launch daemon state")
+        self.assertEqual(
+            state["ansible.builtin.command"]["argv"],
+            ["launchctl", "print", "system/{{ darwin_sshd_daemon_label }}"],
+        )
+        self.assertNotIn("become", state)
+        self.assertIs(state["check_mode"], False)
+        self.assertIs(state["changed_when"], False)
+        self.assertIs(state["failed_when"], False)
+        self.assertEqual(state["register"], "__darwin_sshd_daemon_state")
+
+    def test_daemon_is_reloaded_after_a_change(self):
+        unload = task("sshd | Unload launch daemon")
+        self.assertEqual(
+            unload["ansible.builtin.command"]["argv"],
+            ["launchctl", "bootout", "system/{{ darwin_sshd_daemon_label }}"],
+        )
+        self.assertIn("__darwin_sshd_daemon_state.rc == 0", when_text(unload))
+        self.assertIn("__darwin_sshd_daemon_copy is changed", when_text(unload))
+        self.assertIn("darwin_sshd_port is not defined", when_text(unload))
+        load = task("sshd | Load launch daemon")
+        self.assertEqual(
+            load["ansible.builtin.command"]["argv"],
+            ["launchctl", "bootstrap", "system", "{{ darwin_sshd_daemon_path }}"],
+        )
+        self.assertIn("darwin_sshd_port is defined", when_text(load))
+        self.assertIn("__darwin_sshd_daemon_state.rc != 0", when_text(load))
+        self.assertIn("__darwin_sshd_daemon_copy is changed", when_text(load))
+        for t in (unload, load):
+            self.assertTrue(t["become"])
+            self.assertIs(t["changed_when"], True)
+        names = [t["name"] for t in tasks()]
+        self.assertLess(
+            names.index("sshd | Unload launch daemon"),
+            names.index("sshd | Load launch daemon"),
+        )
+
+    def test_daemon_is_removed_without_a_port(self):
+        stat = task("sshd | Check launch daemon file")
+        self.assertEqual(
+            stat["ansible.builtin.stat"]["path"], "{{ darwin_sshd_daemon_path }}"
+        )
+        self.assertEqual(stat["register"], "__darwin_sshd_daemon_file")
+        remove = task("sshd | Remove launch daemon")
+        self.assertEqual(
+            remove["ansible.builtin.file"],
+            {"path": "{{ darwin_sshd_daemon_path }}", "state": "absent"},
+        )
+        self.assertTrue(remove["become"])
+        self.assertIn("darwin_sshd_port is not defined", when_text(remove))
+        self.assertIn("__darwin_sshd_daemon_file.stat.exists", when_text(remove))
+        self.assertEqual(
+            [t["name"] for t in tasks()][-1], "sshd | Remove launch daemon"
+        )
+
+    def test_only_the_personal_mac_sets_a_port(self):
+        personal = (
+            REPO_ROOT / "inventory" / "group_vars" / "darwin_personal" / "darwin.yml"
+        )
+        self.assertEqual(
+            yaml.safe_load(personal.read_text())["darwin_sshd_port"], 31022
+        )
+        for path in (REPO_ROOT / "inventory").rglob("*.yml"):
+            if path != personal:
+                self.assertNotIn("darwin_sshd_port", path.read_text())
 
 
 if __name__ == "__main__":
