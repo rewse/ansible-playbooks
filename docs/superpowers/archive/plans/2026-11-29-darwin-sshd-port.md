@@ -8,7 +8,7 @@
 
 **Tech Stack:** Ansible（`template`、`command`、`file`）、launchd（`launchctl`）、pytest + unittest、PyYAML、Jinja2、plistlib、UniFi Site Manager API、AWS CLI（Route 53）。
 
-**Spec:** `docs/superpowers/specs/2026-11-29-darwin-sshd-port-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-11-29-darwin-sshd-port-design.md`
 
 ## Global Constraints
 
