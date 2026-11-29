@@ -128,8 +128,34 @@ class SshdTest(unittest.TestCase):
         self.assertEqual(plist["Label"], "jp.rewse.sshd")
         self.assertEqual(plist["Program"], "/usr/libexec/sshd-keygen-wrapper")
         self.assertEqual(plist["ProgramArguments"], ["sshd-keygen-wrapper"])
-        self.assertEqual(plist["inetdCompatibility"], {"Wait": False})
         self.assertEqual(plist["Sockets"]["Listeners"], {"SockServiceName": "31022"})
+
+    # Apple's ssh.plist runs sessions as interactive processes and caps
+    # concurrent unauthenticated connections; the daemon keeps both.
+    def test_daemon_keeps_apple_session_settings(self):
+        plist = render_daemon(31022)
+        self.assertEqual(plist["POSIXSpawnType"], "Interactive")
+        self.assertEqual(plist["inetdCompatibility"], {"Instances": 42, "Wait": False})
+        self.assertIs(plist["EnableTransactions"], False)
+        self.assertIs(plist["EnablePressuredExit"], False)
+        self.assertIs(plist["MaterializeDatalessFiles"], True)
+
+    def test_daemon_never_uses_port_22(self):
+        listener = render_daemon(31022)["Sockets"]["Listeners"]["SockServiceName"]
+        self.assertNotIn(listener, ("ssh", "22"))
+
+    def test_port_requires_key_only_configuration(self):
+        check = task("sshd | Check key-only configuration for the port")
+        self.assertEqual(
+            check["ansible.builtin.assert"]["that"],
+            ["darwin_sshd_authorized_keys is defined"],
+        )
+        self.assertEqual(check["when"], "darwin_sshd_port is defined")
+        names = [t["name"] for t in tasks()]
+        self.assertLess(
+            names.index("sshd | Check key-only configuration for the port"),
+            names.index("sshd | Copy launch daemon"),
+        )
 
     def test_template_names_its_manager(self):
         self.assertIn(

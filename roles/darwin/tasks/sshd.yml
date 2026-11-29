@@ -36,6 +36,14 @@
 # so another port is served by this launch daemon. It runs the same wrapper,
 # which reads the same sshd configuration, and stays loaded whatever the
 # Remote Login switch says.
+- name: sshd | Check key-only configuration for the port
+  ansible.builtin.assert:
+    that:
+      - darwin_sshd_authorized_keys is defined
+    fail_msg: darwin_sshd_port needs darwin_sshd_authorized_keys, which makes sshd accept only keys.
+    quiet: true
+  when: darwin_sshd_port is defined
+
 - name: sshd | Check launch daemon file
   ansible.builtin.stat:
     path: "{{ darwin_sshd_daemon_path }}"
@@ -84,7 +92,9 @@
 
 # No module manages system launch daemons without root for every query, so
 # launchctl is called directly. launchd keeps the definition it loaded, so a
-# changed plist is unloaded and loaded again.
+# changed plist is unloaded and loaded again. Unloading can end the SSH sessions
+# the daemon started, so apply a plist change from a local session; a run
+# from an SSH session on this port may stop before the load, leaving no SSH.
 - name: sshd | Unload launch daemon
   ansible.builtin.command:
     argv:
