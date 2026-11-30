@@ -1,0 +1,9 @@
+---
+- name: sshkey | Generate key for the primary
+  community.crypto.openssh_keypair:
+    path: "{{ homeassistant_ha_secondary_primary_ssh_key }}"
+    type: ed25519
+    comment: root@hotel
+    owner: root
+    group: root
+    mode: "0600"

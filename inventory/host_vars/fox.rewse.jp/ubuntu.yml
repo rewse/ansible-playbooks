@@ -4,3 +4,7 @@ ubuntu_admin_extra_authorized_keys:
   - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCAzliRBVJsNQ/W5Ap+37N3VCseoAEIAc5WZHI9GkYB9XNGcfXwV89g8IqRTDqkAX/4+v6316qAvDi0MtqlR/kQ= rex@atom
   # Rex for iOS on the iPad.
   - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBLaaeaihr3SD59CmB/XcnSZtQAwMcH73oupyJ+gER0GaaBYSeQmj2vvmmolD0amBU66G/FlmTrcbeH7rCWnskp0= rex@chemical
+  # root on hotel, for the Home Assistant sync, failover, and failback scripts
+  # (homeassistant_ha_secondary). hotel's scripts connect over IPv4 because its
+  # IPv6 prefix comes from the ISP and can change.
+  - from="192.168.0.40",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHVOiw6iEninmHAp4nDastVzPE70cNj8X2I41l+ycKd5 root@hotel
