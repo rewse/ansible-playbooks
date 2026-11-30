@@ -15,6 +15,13 @@
     shell: /usr/bin/zsh
     skeleton: /etc/skel
 
+- name: user | Set root shell
+  # chezmoi maintains only zsh dotfiles. The path is absolute because ssh runs
+  # Match exec through the login shell and cannot run a relative one.
+  ansible.builtin.user:
+    name: root
+    shell: /usr/bin/zsh
+
 - name: user | Allow passwordless sudo for admin
   ansible.builtin.lineinfile:
     dest: /etc/sudoers.d/00-{{ admin_user }}
