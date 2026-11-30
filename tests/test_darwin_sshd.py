@@ -265,7 +265,11 @@ class SshdTest(unittest.TestCase):
     def test_personal_mac_accepts_the_1password_key(self):
         keys = yaml.safe_load(
             (
-                REPO_ROOT / "inventory" / "group_vars" / "darwin_personal" / "darwin.yml"
+                REPO_ROOT
+                / "inventory"
+                / "group_vars"
+                / "darwin_personal"
+                / "darwin.yml"
             ).read_text()
         )["darwin_sshd_authorized_keys"]
         self.assertEqual(sum(k.startswith("ssh-ed25519 ") for k in keys), 1)
