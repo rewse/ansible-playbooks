@@ -24,7 +24,7 @@ darwin_sshd_port: 31022
 
 darwin_sshd_authorized_keys:
   # The 1Password SSH key, used from youth and the business Mac.
-  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ9kFuCACEHtB79cm4MuZYhywnd35FzSjWNYnpbNqQLu id_ed25519
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ9kFuCACEHtB79cm4MuZYhywnd35FzSjWNYnpbNqQLu tats@local
   # Rex for iOS on the iPhone.
   - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCAzliRBVJsNQ/W5Ap+37N3VCseoAEIAc5WZHI9GkYB9XNGcfXwV89g8IqRTDqkAX/4+v6316qAvDi0MtqlR/kQ= rex@atom
   # Rex for iOS on the iPad.
