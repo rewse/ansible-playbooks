@@ -7,6 +7,10 @@ homeassistant_ha_secondary_failover_after: 900
 # it moves between.
 homeassistant_ha_secondary_domain: hass.rewse.jp
 homeassistant_ha_secondary_primary_ip: 192.168.0.30
+# root's key for the sync, failover, and failback scripts that reach the
+# primary unattended. It never leaves this host, and the primary accepts it only
+# from this host's IPv4 address.
+homeassistant_ha_secondary_primary_ssh_key: /root/.ssh/id_ed25519_primary
 homeassistant_ha_secondary_standby_ip: 192.168.0.40
 # Reached through the Site Manager Cloud Connector rather than the console's own
 # address, because a key generated at unifi.ui.com is refused locally.

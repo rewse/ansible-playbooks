@@ -88,6 +88,9 @@ log() {
 
 ssh_primary() {
     ssh \
+        -i [% homeassistant_ha_secondary_primary_ssh_key %] \
+        -o IdentitiesOnly=yes \
+        -o AddressFamily=inet \
         -o BatchMode=yes \
         -o ConnectTimeout=10 \
         -o StrictHostKeyChecking=accept-new \
@@ -197,7 +200,7 @@ diff_output=$(rsync --archive --delete --dry-run --itemize-changes \
     --exclude='deps/' \
     --exclude='__pycache__/' \
     --rsync-path="sudo rsync" \
-    -e "ssh -p ${PRIMARY_SSH_PORT} -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
+    -e "ssh -p ${PRIMARY_SSH_PORT} -i [% homeassistant_ha_secondary_primary_ssh_key %] -o IdentitiesOnly=yes -o AddressFamily=inet -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
     "${CONFIG_DIR}/" "${PRIMARY_SSH_USER}@${PRIMARY_HOST}:${CONFIG_DIR}/" 2>&1 || true)
 
 if [ -z "${diff_output}" ]; then
@@ -269,7 +272,7 @@ if [ "${MERGE_STRATEGY}" = "push" ]; then
             --exclude='deps/' \
             --exclude='__pycache__/' \
             --rsync-path="sudo rsync" \
-            -e "ssh -p ${PRIMARY_SSH_PORT} -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
+            -e "ssh -p ${PRIMARY_SSH_PORT} -i [% homeassistant_ha_secondary_primary_ssh_key %] -o IdentitiesOnly=yes -o AddressFamily=inet -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
             "${CONFIG_DIR}/" \
             "${PRIMARY_SSH_USER}@${PRIMARY_HOST}:${CONFIG_DIR}/"; then
         restore_failover_timer

@@ -15,14 +15,26 @@
     recurse: true
   when: __zabbix_money_market_checkout.stat.exists
 
+- name: app | Generate deploy key
+  community.crypto.openssh_keypair:
+    path: "{{ zabbix_money_market_deploy_key }}"
+    type: ed25519
+    comment: stock-price-fetcher@fox
+    owner: root
+    group: root
+    mode: "0600"
+  register: __zabbix_money_market_deploy_key
+
 - name: app | Check out repository
   # This account's own repository follows main without a cooldown.
   ansible.builtin.git:
     repo: git@github.com:rewse/stock-price-fetcher.git
     dest: /opt/stock-price-fetcher
     accept_hostkey: true
-    key_file: /home/{{ admin_user }}/.ssh/id_rsa
+    key_file: "{{ zabbix_money_market_deploy_key }}"
     version: main
+  # A dry run does not create the deploy key, so git would have none to use.
+  when: not ansible_check_mode or __zabbix_money_market_deploy_key is not changed
 
 - name: app | Create environment directory
   ansible.builtin.file:

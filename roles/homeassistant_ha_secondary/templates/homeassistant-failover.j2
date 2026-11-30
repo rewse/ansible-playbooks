@@ -192,6 +192,9 @@ log "Primary has been unreachable for ${elapsed}s; checking container status via
 
 # Check container status via SSH
 ssh_container_status=$(ssh \
+    -i [% homeassistant_ha_secondary_primary_ssh_key %] \
+    -o IdentitiesOnly=yes \
+    -o AddressFamily=inet \
     -o BatchMode=yes \
     -o ConnectTimeout=10 \
     -o StrictHostKeyChecking=accept-new \

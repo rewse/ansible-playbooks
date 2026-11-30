@@ -1,4 +1,9 @@
 ---
+- name: Import sshkey tasks
+  ansible.builtin.import_tasks: sshkey.yml
+  tags:
+    - homeassistant_ha_secondary_sshkey
+
 - name: Import rsync tasks
   ansible.builtin.import_tasks: rsync.yml
   tags:

@@ -18,7 +18,7 @@ rsync \
     --archive \
     --delete \
     --rsync-path="sudo rsync" \
-    -e "ssh -p 11022 -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new" \
+    -e "ssh -p 11022 -i [% homeassistant_ha_secondary_primary_ssh_key %] -o IdentitiesOnly=yes -o AddressFamily=inet -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new" \
     --exclude='*.log*' \
     --exclude='home-assistant_v2.db*' \
     --exclude='*.db-shm' \

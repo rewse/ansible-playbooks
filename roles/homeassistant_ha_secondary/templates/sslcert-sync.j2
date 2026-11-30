@@ -26,7 +26,7 @@ out=$(rsync \
         --delete \
         --itemize-changes \
         --rsync-path="sudo rsync" \
-        -e "ssh -p 11022 -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new" \
+        -e "ssh -p 11022 -i [% homeassistant_ha_secondary_primary_ssh_key %] -o IdentitiesOnly=yes -o AddressFamily=inet -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new" \
         --include='live/' \
         --include='live/**' \
         --include='options-ssl-apache.conf' \
