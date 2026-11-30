@@ -11,10 +11,8 @@
   # This account's own repository follows master without a cooldown. Checked out
   # as the admin user, who owns it and runs the scripts.
   ansible.builtin.git:
-    repo: git@github.com:rewse/orascript.git
+    repo: https://github.com/rewse/orascript.git
     dest: /opt/orascript
-    accept_hostkey: true
-    key_file: /home/{{ admin_user }}/.ssh/id_rsa
     version: master
   become: true
   become_user: "{{ admin_user }}"
