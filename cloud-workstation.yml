@@ -31,6 +31,9 @@
     - role: fail2ban
       tags:
         - fail2ban
+    - role: rex
+      tags:
+        - rex
     - role: zabbix_aws
       tags:
         - zabbix_aws
