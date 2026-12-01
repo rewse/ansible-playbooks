@@ -48,14 +48,18 @@
               target:
                 entity_id: alarm_control_panel.home
         - conditions:
-            - condition: state
-              entity_id:
-                - person.shibata_tats
-                - person.shibata_akiko
-                - person.shibata_kayano
-              state: "not_home"
-              for:
-                minutes: 10
+            # A person in a named zone such as Office has the zone name as
+            # state, not not_home, so away means nobody is home.
+            - not:
+                - condition: state
+                  entity_id:
+                    - person.shibata_tats
+                    - person.shibata_akiko
+                    - person.shibata_kayano
+                  match: any
+                  state: "home"
+                  for:
+                    minutes: 10
             - not:
                 - condition: state
                   entity_id: alarm_control_panel.home
