@@ -2,8 +2,17 @@
 - name: sshkey | Generate key for the primary
   community.crypto.openssh_keypair:
     path: "{{ homeassistant_ha_secondary_primary_ssh_key }}"
-    type: ed25519
+    type: rsa
+    size: 4096
     comment: root@hotel
     owner: root
     group: root
     mode: "0600"
+
+- name: sshkey | Remove legacy key
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /root/.ssh/id_ed25519_primary
+    - /root/.ssh/id_ed25519_primary.pub

@@ -9,7 +9,7 @@ import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROLE = REPO_ROOT / "roles" / "homeassistant_ha_secondary"
-KEY = "/root/.ssh/id_ed25519_primary"
+KEY = "/root/.ssh/id_rsa_primary"
 # Matches an ssh command line (`ssh \` continued, or `-e "ssh ...`), not ssh_primary.
 SSH_CALL = re.compile(r'(\bssh \\\n(?:.*\\\n)*.*|"ssh [^"]*")')
 EXPECTED_CALLS = {
@@ -25,14 +25,15 @@ class PrimarySshTest(unittest.TestCase):
         values = yaml.safe_load((ROLE / "vars" / "main.yml").read_text())
         self.assertEqual(values["homeassistant_ha_secondary_primary_ssh_key"], KEY)
 
-    def test_key_is_generated_as_ed25519_on_the_secondary(self):
+    def test_key_is_generated_as_rsa_4096_on_the_secondary(self):
         tasks = yaml.safe_load((ROLE / "tasks" / "sshkey.yml").read_text())
         (task,) = [t for t in tasks if "community.crypto.openssh_keypair" in t]
         args = task["community.crypto.openssh_keypair"]
         self.assertEqual(
             args["path"], "{{ homeassistant_ha_secondary_primary_ssh_key }}"
         )
-        self.assertEqual(args["type"], "ed25519")
+        self.assertEqual(args["type"], "rsa")
+        self.assertEqual(args["size"], 4096)
         self.assertEqual(args["mode"], "0600")
 
     def test_sshkey_is_imported_first(self):
@@ -54,14 +55,14 @@ class PrimarySshTest(unittest.TestCase):
                     self.assertIn("-o IdentitiesOnly=yes", call)
                     self.assertIn("-o AddressFamily=inet", call)
 
-    def test_primary_accepts_the_key_only_from_the_secondary(self):
+    def test_primary_accepts_only_the_rsa_key(self):
         keys = yaml.safe_load(
             (
                 REPO_ROOT / "inventory" / "host_vars" / "fox.rewse.jp" / "ubuntu.yml"
             ).read_text()
         )["ubuntu_admin_extra_authorized_keys"]
         (entry,) = [k for k in keys if k.endswith(" root@hotel")]
-        self.assertTrue(entry.startswith('from="192.168.0.40",restrict ssh-ed25519 '))
+        self.assertTrue(entry.startswith('from="192.168.0.40",restrict ssh-rsa '))
 
 
 if __name__ == "__main__":
