@@ -23,7 +23,9 @@ darwin_extra_casks:
 darwin_sshd_port: 31022
 
 darwin_sshd_authorized_keys:
-  # The 1Password SSH key, used from youth and the business Mac.
+  # The 1Password RSA-4096 key, used from youth and the business Mac.
+  - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQC+l0S/XciCma4Okh6LUIBnaMzimPybZKrkl10ASvzM0OaBSzCZ85JsPUiEzpua1uHiX7nnojDZyPWi9/+d4YCjG6ySd82L+4ry50WVbJ10xcBKusQ5VnHMLcK6E4+QSv9erTWY3GR0MD+yVb25NgJGL7TFZoPE+dBMLVkrIRxvGPqDjHQ8nZ9G+I8scyArWynEOYeSY3rQvNZFEY9lVcciZU3v8sYIwAGIwfRQh96UvXfruGHglvv+nbcpFXA3siFxQ/z0BT72Yx5zBIl/yBxcVcRyieTS9n1iGc1Vf1ggS1nDByc4jdijGAtPqUk6m48Qr2XBaddgvt1fy6CjgARlR3eLg43A/q38JnCR6YXjCjZWLeVzcgSAnYRL7fn/osnYEnsYplGYe/vbzlHOf/SmXLwB/7bbUWPQiLZ+TSJyg1FOGIjTG+XscNDj3iAYFEtSiGGgiipGgxVddg3fEbR78DMZ9oabFWLP1jtTf3Ts4YIyMy7g45v4lClc6FY8eNwj1RgCBdAFgp5QBcxEpG0i0ssXcyZXc0Q0nOvc1WQIy8vE+nLja2VIKKuE8OZ7cK8walA7POtxMPau/zp17+Jz1dKBtJEm9Eo7+4otqe3/oAnrptT0CnpbtvxGY/3AdjhN+W47GcB8Kg1VFAM8IvRd6QZSHqUJojvGKX9cMbKUjw== tats@1password
+  # The 1Password Ed25519 key, until every host accepts the RSA key.
   - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ9kFuCACEHtB79cm4MuZYhywnd35FzSjWNYnpbNqQLu tats@local
   # Rex for iOS on the iPhone.
   - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCAzliRBVJsNQ/W5Ap+37N3VCseoAEIAc5WZHI9GkYB9XNGcfXwV89g8IqRTDqkAX/4+v6316qAvDi0MtqlR/kQ= rex@atom
