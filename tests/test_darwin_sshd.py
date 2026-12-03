@@ -118,9 +118,7 @@ class SshdTest(unittest.TestCase):
                 "darwin_sshd_authorized_keys"
             ]
         ]
-        self.assertEqual(
-            comments, ["tats@1password", "tats@local", "rex@atom", "rex@chemical"]
-        )
+        self.assertEqual(comments, ["tats@1password", "rex@atom", "rex@chemical"])
         for path in (REPO_ROOT / "inventory").rglob("*.yml"):
             if path != personal:
                 self.assertNotIn("darwin_sshd_authorized_keys", path.read_text())
