@@ -41,10 +41,17 @@
   changed_when: false
   loop:
     - pdfplumber
-    - tavily-cli
 
 - name: uv | Upgrade tools
   # uv has no Ansible module.
   ansible.builtin.command: uv tool upgrade --all
   environment: "{{ supply_chain_cooldown_environment | combine(ubuntu_uv_tool_environment) }}"
   changed_when: false
+
+- name: uv | Uninstall tavily-cli
+  # PyPI no longer updates tavily-cli; the tavily component installs
+  # @tavily/cli, which provides the same tvly command. uv has no Ansible module.
+  ansible.builtin.command: uv tool uninstall tavily-cli
+  args:
+    removes: /opt/uv/tools/tavily-cli
+  environment: "{{ ubuntu_uv_tool_environment }}"

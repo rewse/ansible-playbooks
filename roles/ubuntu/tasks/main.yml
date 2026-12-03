@@ -84,6 +84,11 @@
   tags:
     - ubuntu_skills
 
+- name: Import tavily tasks
+  ansible.builtin.import_tasks: tavily.yml
+  tags:
+    - ubuntu_tavily
+
 - name: Import agent_browser tasks
   ansible.builtin.import_tasks: agent_browser.yml
   tags:

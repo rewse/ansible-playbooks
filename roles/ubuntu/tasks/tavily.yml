@@ -1,0 +1,8 @@
+---
+- name: tavily | Install
+  # npm has no module that honours the cooldown environment. Updates come from
+  # the npm component.
+  ansible.builtin.command: npm install -g @tavily/cli
+  args:
+    creates: /usr/lib/node_modules/@tavily/cli
+  environment: "{{ supply_chain_cooldown_environment }}"

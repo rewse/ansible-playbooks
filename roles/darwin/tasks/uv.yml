@@ -26,3 +26,10 @@
   ansible.builtin.command: uv tool upgrade --all
   environment: "{{ supply_chain_cooldown_environment }}"
   changed_when: false
+
+- name: uv | Uninstall tavily-cli
+  # PyPI no longer updates tavily-cli; the npm component installs @tavily/cli,
+  # which provides the same tvly command. uv has no Ansible module.
+  ansible.builtin.command: uv tool uninstall tavily-cli
+  args:
+    removes: ~/.local/share/uv/tools/tavily-cli

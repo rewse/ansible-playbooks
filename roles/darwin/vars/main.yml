@@ -139,11 +139,11 @@ darwin_npm_packages:
   - ctx7
   - "@playwright/mcp@latest"
   - skills
+  - "@tavily/cli"
 
 darwin_uv_tools:
   - jupyterlab
   - pdfplumber
-  - tavily-cli
 
 darwin_mas_apps:
   - 302584613   # Amazon Kindle
