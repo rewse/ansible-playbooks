@@ -8,7 +8,7 @@
 
 **Tech Stack:** 1Password SSH エージェント、chezmoi、OpenSSH クライアント設定、Ansible（`community.crypto.openssh_keypair`、`ansible.posix.authorized_key`）、unittest（chezmoi）、pytest（ansible-playbooks）。
 
-**Spec:** `docs/superpowers/specs/2026-12-04-ssh-rsa-stopgap-design.md`（ansible-playbooks）
+**Spec:** `docs/superpowers/archive/specs/2026-12-04-ssh-rsa-stopgap-design.md`（ansible-playbooks）
 
 ## Global Constraints
 
