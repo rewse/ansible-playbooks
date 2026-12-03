@@ -6,5 +6,10 @@ ubuntu_admin_extra_authorized_keys:
   - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBLaaeaihr3SD59CmB/XcnSZtQAwMcH73oupyJ+gER0GaaBYSeQmj2vvmmolD0amBU66G/FlmTrcbeH7rCWnskp0= rex@chemical
   # root on hotel, for the Home Assistant sync, failover, and failback scripts
   # (homeassistant_ha_secondary). hotel's scripts connect over IPv4 because its
-  # IPv6 prefix comes from the ISP and can change.
-  - from="192.168.0.40",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHVOiw6iEninmHAp4nDastVzPE70cNj8X2I41l+ycKd5 root@hotel
+  # IPv6 prefix comes from the ISP and can change. Folded so the key body stands
+  # alone on a line, which line-length allows.
+  - >-
+    from="192.168.0.40",restrict
+    ssh-rsa
+    AAAAB3NzaC1yc2EAAAADAQABAAACAQC8XZa4inOfAM6fHrKDZUidYCmTdS5yAO+mpPCfCE267d1xGGuZXKNX0VKKSoZAYzFaOCdTIEGgjjZGjFET+o/QthhvHUKCPPumhR9+/oGvFJb64Ln5PleMF2LiU/LXoUe14ocGDLzTJyzI9iovfkiMHUf29IRtsAC3IWS6xbG0blsNafGRFhRayJ9jEEK+77BTyU2qo4CyWoNneTW9Iw2uIkRzvUkmeslE8kXEQBhO1micRHDaacVqj7Huk/E+A2bXsqFKQcOma9q/U/hbQdPIH6X175Xq6KisO1BkEw+DOLGXAxmdUSFdDxcWFuIHsmL/LZKi5hfWhod24GCYyiJSXZASvn+vdZKAx6Wpm5G5kfVM/pGfq6nV/wQ+nYlZqDvy/e64Xk4ClIjgwhDHCnnaf2ruITfVi8G37SjoGALc563oHj9bdaUg0MwmOzegFGi9v8lZecJBb4WUy/CbmgcASSewPI6mcvceGwaC+v15iP6clqy06MXpefmkS9Hgrk3XRw6cOF8y+bJx6trDrfBDuCJIglOtUCB8zqSD9+1N45E9cWZxScs8fGD0km75RUOa9BhBpIBL2v8aflYSbvmKprLpvv9yq6O9f++ptF3wEMBUumfgkXlInG7YGJR0mhhRVsYmZTe92vBtWnzmVpStf/qW3divbSVVT/ol6LWIyw==
+    root@hotel

@@ -4,7 +4,7 @@
 zabbix_money_market_venv: /var/lib/stock-price-fetcher/venv
 # Read-only deploy key for the private stock-price-fetcher repository. root runs
 # git here, so the key stays with root and opens no other repository.
-zabbix_money_market_deploy_key: /root/.ssh/id_ed25519_stock_price_fetcher
+zabbix_money_market_deploy_key: /root/.ssh/id_rsa_stock_price_fetcher
 
 zabbix_money_market_apparmor_profile: stock-price-fetcher-chromium
 # Playwright names the directory after its build number and the platform.

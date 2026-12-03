@@ -1,7 +1,11 @@
 ---
 # Meta Muse signs in with this key over SSH. The account has no sudo and no
 # supplementary groups, so this key reaches only what the muse user can read.
-muse_ssh_public_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1bAJl1D6WKx0PBV47KkLSGS1ClX9JE4Qn3OXDKYT2H hatch
+# Folded so the key body stands alone on a line, which line-length allows.
+muse_ssh_public_key: >-
+  ssh-rsa
+  AAAAB3NzaC1yc2EAAAADAQABAAACAQDKkE7hPQ9jBg4mN3lbaILUKaG5azeaSgmi2DiAlwxptI1MdGiEHnrgPoV/i9a4CnnIayhNDBMeb+SrHzSRKK4dMesQlpUvXh2qNIpEe/l6pAmff5iNijVtaQLgCYpuLxoJ1n43Rh8J2noeAjH5gcw59eeyJ2ejMubiax2248kacOpV4ruWGt0Y7gNys1mMQJDyDu1l2eu5mizROAjnzSaIRFEFdglwBOpTJQ069BJcnL/uI/J3ZhfLYv8ZUp1lLj+AYPeKOhwhYYCGxjV+f0yd+/fxZeoYhfCEYl5vM6M2OJcWt0nbcNvazWq3iOpKWx+w8HTPjc0BZJzQnjR0gFZCHjgzKRhK3SinvFEPMwmUFYW31MY+RVCcc+AVv5ilGOqoe4JY2riNnRf/eLcQjmBLG5UeAUB0Q39oePwzw+tQXZAjNhbAa4GoRB69PW1PZroDWER5yz96YYjpah3EPszpPE9Dldb8m6zMUQ0s0wlsApDoW5sQQP27PHjeALdZhV3J3UKUe6Xqd96viF1jtSxyDWC9CfY/9tABOC6v6055Y1Dabiie+ypK8xdnlqgw+A35XQ8O2eSolwjS78ANzV+POvDRojvdChzF3qqOh+9Ie+DmIEccLCae3ItrZFO5JrlLcZAQ0/WnPy1Im0IE7tkkxHJ6FgIcxkTc7xA7oVvsmQ==
+  hatch
 
 # Muse may connect to these ports on the host it runs on: TCP fallback of the
 # local DNS resolver, and Apache, which serves the *.rewse.jp sites Muse uses.

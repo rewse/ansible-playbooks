@@ -9,7 +9,7 @@ import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 MONEY = REPO_ROOT / "roles" / "zabbix_money_market"
-KEY = "/root/.ssh/id_ed25519_stock_price_fetcher"
+KEY = "/root/.ssh/id_rsa_stock_price_fetcher"
 
 
 def task(path: pathlib.Path, name: str) -> dict:
@@ -21,7 +21,7 @@ class GitCheckoutKeyTest(unittest.TestCase):
     # 1Password agent.
     def test_no_role_reads_the_personal_key(self):
         tracked = subprocess.run(
-            ["git", "grep", "-l", "id_rsa", "--", "roles", "inventory"],
+            ["git", "grep", "-lE", "id_rsa($|[^_])", "--", "roles", "inventory"],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,
@@ -29,14 +29,15 @@ class GitCheckoutKeyTest(unittest.TestCase):
         )
         self.assertEqual(tracked.stdout, "")
 
-    def test_deploy_key_is_generated_as_ed25519(self):
+    def test_deploy_key_is_generated_as_rsa_4096(self):
         values = yaml.safe_load((MONEY / "vars" / "main.yml").read_text())
         self.assertEqual(values["zabbix_money_market_deploy_key"], KEY)
         args = task(MONEY / "tasks" / "app.yml", "app | Generate deploy key")[
             "community.crypto.openssh_keypair"
         ]
         self.assertEqual(args["path"], "{{ zabbix_money_market_deploy_key }}")
-        self.assertEqual(args["type"], "ed25519")
+        self.assertEqual(args["type"], "rsa")
+        self.assertEqual(args["size"], 4096)
 
     def test_checkout_uses_the_deploy_key(self):
         git = task(MONEY / "tasks" / "app.yml", "app | Check out repository")

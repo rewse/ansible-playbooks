@@ -118,7 +118,7 @@ class SshdTest(unittest.TestCase):
                 "darwin_sshd_authorized_keys"
             ]
         ]
-        self.assertEqual(comments, ["tats@local", "rex@atom", "rex@chemical"])
+        self.assertEqual(comments, ["tats@1password", "rex@atom", "rex@chemical"])
         for path in (REPO_ROOT / "inventory").rglob("*.yml"):
             if path != personal:
                 self.assertNotIn("darwin_sshd_authorized_keys", path.read_text())
@@ -262,7 +262,7 @@ class SshdTest(unittest.TestCase):
             if path != personal:
                 self.assertNotIn("darwin_sshd_port", path.read_text())
 
-    def test_personal_mac_accepts_the_1password_key(self):
+    def test_personal_mac_accepts_the_1password_rsa_key(self):
         keys = yaml.safe_load(
             (
                 REPO_ROOT
@@ -272,7 +272,10 @@ class SshdTest(unittest.TestCase):
                 / "darwin.yml"
             ).read_text()
         )["darwin_sshd_authorized_keys"]
-        self.assertEqual(sum(k.startswith("ssh-ed25519 ") for k in keys), 1)
+        self.assertEqual(
+            [k.split()[-1] for k in keys if k.startswith("ssh-rsa ")],
+            ["tats@1password"],
+        )
 
 
 if __name__ == "__main__":
