@@ -5,3 +5,9 @@
     dest: /etc/ssh/sshd_config.d
     mode: "0644"
   notify: Restart ssh
+
+- name: ssh | Copy client host key config
+  ansible.builtin.copy:
+    src: host_key_algorithms.conf
+    dest: /etc/ssh/ssh_config.d
+    mode: "0644"
