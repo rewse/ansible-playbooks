@@ -18,7 +18,8 @@
 - name: app | Generate deploy key
   community.crypto.openssh_keypair:
     path: "{{ zabbix_money_market_deploy_key }}"
-    type: ed25519
+    type: rsa
+    size: 4096
     comment: stock-price-fetcher@fox
     owner: root
     group: root
@@ -74,3 +75,11 @@
   ansible.builtin.file:
     path: /opt/stock-price-fetcher/.venv
     state: absent
+
+- name: app | Remove legacy deploy key
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /root/.ssh/id_ed25519_stock_price_fetcher
+    - /root/.ssh/id_ed25519_stock_price_fetcher.pub
