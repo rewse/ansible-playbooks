@@ -11,8 +11,7 @@
 
 ## ゴール
 
-- youth から出る SSH は、`mlkem768x25519-sha256` か `sntrup761x25519-sha512`（`@openssh.com` 付きを含む）だけを使う。
-- corporate Mac から出る SSH は、この 2 つを先頭に置き、古い方式も残す。社内のホストが PQ に対応しているかを確かめていないため。確かめたあと youth と同じにするかは、別の Issue で扱う。
+- Mac（youth と corporate Mac）から出る SSH は、`mlkem768x25519-sha256` か `sntrup761x25519-sha512`（`@openssh.com` 付きを含む）だけを使う。例外は corporate Mac から `git.amazon.com` への接続で、PQ ハイブリッドを持たないので `ecdh-sha2-nistp521` と `ecdh-sha2-nistp384` を後ろに残す（rewse/dotfiles#52 で確かめた）。
 - fox と hotel から出る SSH は、`sntrup761x25519-sha512@openssh.com` だけを使う。
 - 上の変更のあとも、今ある経路（Mac から各ホストと GitHub、ホスト間、hotel の自動処理、Ansible）がすべて動く。
 
@@ -38,7 +37,7 @@ A を選んだ。繋ぐ相手は決まっていて、すべて PQ に対応し�
 
 ## 決めたこと
 
-- chezmoi の `private_dot_ssh/config.tmpl`: darwin の `Host *` に `KexAlgorithms` を置く。youth などでは `mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com`、corporate Mac（7cf34ded5d65）では `^mlkem768x25519-sha256,sntrup761x25519-sha512` とする。`~/.ssh/config` は `/etc/ssh/ssh_config` より先に読まれ、ssh は最初に得た値を使うので、Apple の設定より優先される。
+- chezmoi の `private_dot_ssh/config.tmpl`: darwin の `Host *` に `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com` を置く。OpenSSH 9.9 より前（fox・hotel・alfa の 9.6）は sntrup761 を `@openssh.com` の名前でしか知らない。corporate Mac（7cf34ded5d65）では、その前に `Host git.amazon.com` を置いて上の並びに P-521 と P-384 を足す。`~/.ssh/config` は `/etc/ssh/ssh_config` より先に読まれ、ssh は最初に得た値を使うので、Apple の設定より優先される。
 - ansible-playbooks の `roles/raspberrypi/files/kex_algorithms.conf`: `KexAlgorithms sntrup761x25519-sha512@openssh.com` にする。
 - それぞれにテストを足す。chezmoi は `ssh -G` で、darwin のどのホストでも鍵交換が PQ ハイブリッドだけになり、Linux の描画では変わらないことを確かめる。
 
