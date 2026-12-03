@@ -60,7 +60,7 @@ A を選んだ。
 
 ### ホスト鍵
 
-- Mac: chezmoi の `private_dot_ssh/config.tmpl` の darwin の `Host *` に、youth などでは `HostKeyAlgorithms rsa-sha2-512,rsa-sha2-256`、corporate Mac では `HostKeyAlgorithms ^rsa-sha2-512,rsa-sha2-256` を置く。corporate Mac は社内ホストを確かめていないので、RSA を先頭に置くだけにする。
+- Mac: chezmoi の `private_dot_ssh/config.tmpl` の darwin の `Host *` に、youth などでは `HostKeyAlgorithms rsa-sha2-512,rsa-sha2-256` を置く。corporate Mac では、自分のホスト（fox、hotel、alfa、sierra、youth）と github.com の `Host` ブロックだけに同じ値を置き、社内ホストは既定のままにする。`HostKeyAlgorithms` を指定すると `^` でも、相手が RSA のホスト鍵を持っていれば ssh は RSA を選ぶ。known_hosts に別の種類しかない社内ホストでは確認で止まるので、社内ホストには指定しない（最終レビューの指摘で変えた）。
 - fox・hotel・alfa: ubuntu ロールの `ssh` コンポーネントで、`/etc/ssh/ssh_config.d/` に `HostKeyAlgorithms rsa-sha2-512,rsa-sha2-256` を置く。
 - htch-runtime（Muse）: chezmoi の htch-runtime 用の分岐に `HostKeyAlgorithms rsa-sha2-512,rsa-sha2-256` を置く。この分岐の Host ブロックは共通のブロックより前にあり、ssh は最初に得た値を使うので、値が共通の設定に負けない位置に置く（ユーザーの判断）。
 - 絞る前に、Mac の tats、fox・hotel・alfa の tats と root、htch-runtime の `/home/hatch/.ssh/known_hosts` に、つなぐ相手の RSA のホスト鍵を入れる。htch-runtime の分は、ユーザーが Muse に取り込みと確認を頼む。
