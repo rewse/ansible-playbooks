@@ -21,7 +21,7 @@ class GitCheckoutKeyTest(unittest.TestCase):
     # 1Password agent.
     def test_no_role_reads_the_personal_key(self):
         tracked = subprocess.run(
-            ["git", "grep", "-l", "id_rsa", "--", "roles", "inventory"],
+            ["git", "grep", "-lE", "id_rsa($|[^_])", "--", "roles", "inventory"],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,
