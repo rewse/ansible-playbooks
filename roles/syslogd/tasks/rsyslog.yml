@@ -1,7 +1,7 @@
 ---
-- name: rsyslog | Copy remote logging config
-  ansible.builtin.copy:
-    src: 10-remote.conf
-    dest: /etc/rsyslog.d
+- name: rsyslog | Render remote logging config
+  ansible.builtin.template:
+    src: 10-remote.conf.j2
+    dest: /etc/rsyslog.d/10-remote.conf
     mode: "0644"
   notify: Restart rsyslog
