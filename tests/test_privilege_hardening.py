@@ -667,7 +667,14 @@ class SecretOutputTest(unittest.TestCase):
     TASKS = (
         ("couchdb", "handlers/main.yml", "Run couchdb init script"),
         ("enecoq_data_fetcher", "tasks/service.yml", "service | Install script"),
+        ("homeassistant", "tasks/configuration.yml", "configuration | Deploy secrets"),
         ("homeassistant_ha_primary", "tasks/zabbix.yml", "zabbix | Copy curl config"),
+        (
+            "homeassistant_ha_secondary",
+            "tasks/failover.yml",
+            "failover | Copy name switch script",
+        ),
+        ("raspberrypi", "tasks/network.yml", "network | Configure netplan"),
         ("zabbix_mcp", "tasks/service.yml", "service | Deploy config"),
         ("zabbix_server", "tasks/frontend.yml", "frontend | Copy PHP config"),
         ("zabbix_server", "tasks/server.yml", "server | Set DBPassword"),

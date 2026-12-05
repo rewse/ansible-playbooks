@@ -3,7 +3,9 @@
   ansible.builtin.template:
     src: 99-config.yaml.j2
     dest: /etc/netplan/99-config.yaml
+    # Carries the wireless network password.
     mode: "0600"
+  no_log: true
   notify: Apply netplan configuration
 
 - name: network | Remove cloud-init netplan config
