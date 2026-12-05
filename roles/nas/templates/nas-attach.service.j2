@@ -13,6 +13,7 @@ Documentation=file:/usr/local/sbin/nas-attach
 # The volumes arrive together, the enclosure carrying a single power switch, so
 # whichever mount is last to appear is the one that finds every condition met;
 # the earlier ones skip on the conditions and cost nothing.
+OnFailure=failure-notify@%n.service
 Requires=docker.service
 After=docker.service
 {% for volume in nas_volumes | sort(attribute='path') %}

@@ -15,9 +15,14 @@ set -euo pipefail
 readonly COMPOSE_DIR=/etc/compose
 
 # One run at a time, a run by hand being able to meet the one nas-attach.service
-# starts. Whichever arrives second has nothing left to do, so it leaves instead
-# of waiting: waiting would hold the unit past its start timeout.
-readonly LOCK_PATH=/run/lock/nas-attach.lock
+# starts. Whichever arrives second waits for the first and then repeats the
+# checks, which find everything already running. It gives up and fails after
+# LOCK_TIMEOUT seconds so a stuck run surfaces instead of hiding the second one.
+# The lock lives directly under /run, where only root creates files, and is
+# readable by root alone: flock works on a read-only descriptor, so any account
+# that could open the file could hold the lock.
+readonly LOCK_PATH=/run/nas-attach.lock
+readonly LOCK_TIMEOUT=300
 
 # The services nas-detach stops. The restic timers it stops are found from their
 # enable symlinks instead, in stop_timers' counterpart below.
@@ -162,12 +167,13 @@ verify_attached() {
 main() {
   [[ ${EUID} -eq 0 ]] || fail "run as root"
 
-  exec 9>"${LOCK_PATH}"
+  local mask
+  mask=$(umask)
+  umask 077
+  exec 9>>"${LOCK_PATH}"
+  umask "${mask}"
 
-  if ! flock -n 9; then
-    log "another nas-attach is running, leaving it to finish"
-    exit 0
-  fi
+  flock -w "${LOCK_TIMEOUT}" 9 || fail "another nas-attach still holds ${LOCK_PATH} after ${LOCK_TIMEOUT} seconds"
 
   assert_attached
 
