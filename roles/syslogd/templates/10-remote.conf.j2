@@ -1,0 +1,9 @@
+{{ ansible_managed | comment }}
+{% set home_private_ipv6 = networks.home_private_ipv6.split('/') %}
+$ModLoad imudp
+# rsyslog discards UDP messages from any other source before parsing them.
+$AllowedSender UDP, 127.0.0.1, [::1]/128, {{ networks.home_private_ipv4 }}, [{{ home_private_ipv6[0] }}]/{{ home_private_ipv6[1] }}
+$UDPServerRun 514
+
+if $fromhost-ip != "127.0.0.1" then -/var/log/remote.log
+& stop
