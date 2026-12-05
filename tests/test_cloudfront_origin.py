@@ -307,6 +307,8 @@ class OriginGateTest(unittest.TestCase):
         "home_public_ipv6",
     )
 
+    EXEMPT_TERM = r"! %\{CONN_REMOTE_ADDR\} -ipmatch '([^']+)'"
+
     def setUp(self):
         self.networks = yaml.safe_load(SITE.read_text())["networks"]
         self.networks["office_public_ipv4"] = list(self.OFFICE)
@@ -354,7 +356,7 @@ class OriginGateTest(unittest.TestCase):
         exempt = ["127.0.0.1", "::1"] + [
             self.networks[name] for name in self.EXEMPT_NETWORKS
         ]
-        terms = re.findall(r"! -R '([^']+)'", condition)
+        terms = re.findall(self.EXEMPT_TERM, condition)
         self.assertEqual(sorted(terms), sorted(exempt))
         self.assertNotIn(self.networks["home_public_ipv4"], condition)
         for cidr in self.OFFICE:
@@ -365,6 +367,18 @@ class OriginGateTest(unittest.TestCase):
         self.assertNotIn("<Location", text)
         self.assertNotIn("RequireAny", text)
 
+    def test_exemption_tests_the_connection_address(self):
+        # mod_remoteip restores the address from X-Forwarded-For for any
+        # CloudFront edge, so only the TCP peer identifies an internal client.
+        ((condition, _),) = re.findall(
+            r'(?ms)^<If "(.*?)">\n(.*?)^</If>$', self.render(True)
+        )
+        terms = re.findall(self.EXEMPT_TERM, condition)
+        self.assertNotRegex(condition, r"(?<![\w-])-R\b")
+        self.assertNotRegex(condition, r"(?<!CONN_)REMOTE_ADDR")
+        self.assertEqual(len(re.findall(r"-ipmatch", condition)), len(terms))
+        self.assertGreater(len(terms), 0)
+
     def test_exempt_networks_may_be_lists(self):
         # site.yml allows each network to be a CIDR or a list of CIDRs.
         self.networks["aws_public_ipv6"] = ["2001:db8:1::/56", "2001:db8:2::/56"]
@@ -372,7 +386,7 @@ class OriginGateTest(unittest.TestCase):
         ((condition, _),) = re.findall(
             r'(?ms)^<If "(.*?)">\n(.*?)^</If>$', self.render(True)
         )
-        terms = re.findall(r"! -R '([^']+)'", condition)
+        terms = re.findall(self.EXEMPT_TERM, condition)
         for cidr in ("2001:db8:1::/56", "2001:db8:2::/56", "192.0.2.0/24"):
             self.assertIn(cidr, terms)
         self.assertNotIn("[", condition)
