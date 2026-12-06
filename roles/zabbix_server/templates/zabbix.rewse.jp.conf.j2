@@ -1,23 +1,20 @@
 {{ ansible_managed | comment }}
 #
-# The Zabbix frontend and API for clients away from home, such as IntelliTrend
-# Mobile on a cellular network. The Alias in the package's zabbix.conf applies
-# to every virtual host, so this host only has to open /zabbix.
+# zabbix.rewse.jp is a CloudFront alias, so it reaches this host from the
+# internet, but /zabbix answers only the networks the default virtual host
+# allows in zabbix-api.conf: the frontend from home and the office, the API
+# from home only. The Alias in the package's zabbix.conf applies to every
+# virtual host, so this host only has to limit /zabbix.
 #
 # Apache merges the <Location> sections of a virtual host after those of the
-# server, so this block overrides the Require ip lines in zabbix-api.conf for
-# this name only, the API included. rewse.jp and the other names that reach the
-# default virtual host keep those limits.
-#
-# The API cannot be protected here: a failed login answers 200, so fail2ban
-# has nothing to match, and it takes no MFA. Zabbix roles protect it instead.
-# Admin's role has no API access, and the account the app uses may only call
-# get methods.
+# server, so a <Location "/zabbix"> here would replace the API limits of
+# zabbix-api.conf for this name. The API block is repeated below it for that
+# reason.
 #
 # The <If> is the one in zabbix-api.conf: it refuses methods other than POST on
 # the login pages when the query string names a login field, because the
-# zabbix-web filter counts only POST. Inside this <Location> it replaces the
-# Require all granted above it for those requests.
+# zabbix-web filter counts only POST. Apache merges <If> after the Require
+# lines of its <Location>, so its Require all denied replaces them.
 #
 # AcceptPathInfo Off is also the one in zabbix-api.conf: a script followed by
 # path info answers 404, so every login reaches the zabbix-web filter under
@@ -30,10 +27,24 @@
 
     <Location "/zabbix">
         AcceptPathInfo Off
-        Require all granted
+        Require ip 127.0.0.1
+        Require ip ::1
+        Require ip {{ networks.home_private_ipv4 }}
+        Require ip {{ networks.home_public_ipv4 }}
+        Require ip {{ networks.home_public_ipv6 }}
+        Require ip {{ networks.home_private_ipv6 }}
+        Require ip {{ networks.office_public_ipv4 | join(' ') }}
         <If "%{REQUEST_METHOD} != 'POST' && %{REQUEST_URI} =~ m#^/zabbix(/(index(_mfa)?\.php(/.*)?)?)?$# && %{QUERY_STRING} =~ /(^|&)[^&=]*((e|%65)(n|%6e)(t|%74)(e|%65)(r|%72)|(p|%70)(a|%61)(s|%73)(s|%73)(w|%77)(o|%6f)(r|%72)(d|%64))/i">
             Require all denied
         </If>
+    </Location>
+
+    <Location "/zabbix/api_jsonrpc.php">
+        Require ip 127.0.0.1
+        Require ip ::1
+        Require ip {{ networks.home_private_ipv4 }}
+        Require ip {{ networks.home_public_ipv6 }}
+        Require ip {{ networks.home_private_ipv6 }}
     </Location>
 
     SSLCertificateFile /etc/letsencrypt/live/rewse.jp/fullchain.pem

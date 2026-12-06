@@ -866,8 +866,8 @@ class NvrProxyHeaderTest(unittest.TestCase):
 
 
 class ZabbixPublicVhostTest(unittest.TestCase):
-    # zabbix.rewse.jp opens the frontend and the API to the internet; the
-    # default virtual host keeps /zabbix limited to trusted networks.
+    # zabbix.rewse.jp is a CloudFront alias, but its virtual host limits /zabbix
+    # to the networks the default virtual host allows.
     HOSTNAME = "zabbix.rewse.jp"
     # Request lines that Apache routes to the login form, logged with the %U
     # it routes them by.
@@ -897,19 +897,26 @@ class ZabbixPublicVhostTest(unittest.TestCase):
         ]
         self.assertEqual(hostname, self.HOSTNAME)
 
-    def test_vhost_opens_zabbix_to_everyone(self):
+    def test_vhost_limits_zabbix_like_the_default_host(self):
         text = render_vhost(
             ZABBIX_SERVER,
             f"{self.HOSTNAME}.conf.j2",
             zabbix_server_hostname=self.HOSTNAME,
         )
+        default = render_vhost(ZABBIX_SERVER, "zabbix-api.conf.j2")
         self.assertIn(f"ServerName {self.HOSTNAME}", text)
         self.assertIn("RedirectMatch ^/$ /zabbix/", text)
-        block = re.search(r'(?ms)^\s*<Location "/zabbix">\n(.*?)^\s*</Location>', text)
-        self.assertIsNotNone(block)
-        assert block is not None
-        self.assertIn("Require all granted", block.group(1))
-        self.assertEqual(require_ip_blocks(text), {"/zabbix": set()})
+        self.assertNotIn("Require all granted", text)
+        self.assertEqual(require_ip_blocks(text), require_ip_blocks(default))
+        # Apache merges a virtual host's Location sections after the server's,
+        # so the API block has to follow /zabbix inside the virtual host too.
+        self.assertLess(
+            text.index('<Location "/zabbix">'),
+            text.index('<Location "/zabbix/api_jsonrpc.php">'),
+        )
+        self.assertIn("AcceptPathInfo Off", text)
+        # The login page rule.
+        self.assertIn("Require all denied", text)
 
     def test_filter_matches_failed_logins_on_both_vhosts(self):
         regexes = filter_regexes(

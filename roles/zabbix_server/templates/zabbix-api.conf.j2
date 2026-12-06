@@ -9,12 +9,9 @@
 # also swept for SugarCRM, iLO and Oracle IDM URLs.
 #
 # These limits apply to every name that reaches the default virtual host, such
-# as rewse.jp, which the MCP server on this host calls the API through.
-# zabbix.rewse.jp has its own virtual host that opens the frontend and the API
-# to the internet, because IntelliTrend Mobile calls the API from cellular
-# networks. There the API is protected by Zabbix roles, which leave Admin
-# without API access and let the app's account call only get methods, and by
-# the WAF's rate limit in front of CloudFront.
+# as rewse.jp, which the MCP server and the Zabbix bridge adapter on this host
+# call the API through. zabbix.rewse.jp has its own virtual host, reached
+# through CloudFront, which repeats the same limits.
 #
 # Location rather than Directory, because zabbix.conf from the package grants the
 # frontend through a Directory block and Location is merged after Directory
