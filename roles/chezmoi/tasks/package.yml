@@ -6,7 +6,9 @@
 
 - name: package | Install with the official script
   # The vendor documents only this installer for Linux; there is no apt package.
-  ansible.builtin.shell: sh -c "$(curl -fsLS get.chezmoi.io)" -- -b /usr/local/bin
+  # The explicit https:// URL and --proto keep curl from fetching the script,
+  # which runs as root, over plain HTTP, including on redirects.
+  ansible.builtin.shell: sh -c "$(curl --proto '=https' --tlsv1.2 -fsSL https://get.chezmoi.io)" -- -b /usr/local/bin
   args:
     creates: /usr/local/bin/chezmoi
   when: ansible_facts['system'] == "Linux"
