@@ -113,5 +113,36 @@ class DatabaseTlsTest(unittest.TestCase):
         self.assertEqual(php_setting(text, "VERIFY_HOST"), "true")
 
 
+class MobileDevicesTest(unittest.TestCase):
+    """The server reaches the mobile app through the adapter on this host."""
+
+    def test_server_enables_mobile_devices_through_the_local_adapter(self):
+        tasks = tasks_by_name(ROLE / "tasks" / "server.yml")
+        expected = {
+            "server | Set EnableMobileDevices": "EnableMobileDevices=1",
+            "server | Set BridgeAdapterURL": (
+                "BridgeAdapterURL={{ zabbix_server_bridge_adapter_url }}"
+            ),
+        }
+        for name, line in expected.items():
+            with self.subTest(name=name):
+                key = line.split("=", 1)[0]
+                lineinfile = tasks[name]["ansible.builtin.lineinfile"]
+                self.assertEqual(lineinfile["dest"], "/etc/zabbix/zabbix_server.conf")
+                self.assertEqual(lineinfile["line"], line)
+                self.assertEqual(lineinfile["regexp"], f"^{key}=")
+                self.assertEqual(lineinfile["insertafter"], f"^# {key}=")
+                self.assertEqual(tasks[name]["notify"], "Restart zabbix-server")
+        names = list(tasks)
+        self.assertEqual(names[-1], "server | Remove AllowUnsupportedDBVersions")
+
+    def test_bridge_adapter_url_matches_the_adapter_listener(self):
+        url = load_yaml(ROLE / "vars" / "main.yml")["zabbix_server_bridge_adapter_url"]
+        port = load_yaml(ROLES / "zabbix_bridge_adapter" / "vars" / "main.yml")[
+            "zabbix_bridge_adapter_listen_port"
+        ]
+        self.assertEqual(url, f"http://127.0.0.1:{port}/rpc")
+
+
 if __name__ == "__main__":
     unittest.main()

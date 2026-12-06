@@ -1,4 +1,7 @@
 ---
+# zabbix_bridge_adapter runs on this host and listens on loopback only, so the
+# server reaches it over plain HTTP.
+zabbix_server_bridge_adapter_url: http://127.0.0.1:10054/rpc
 zabbix_server_db_ca_checksum: sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b
 zabbix_server_db_ca_file: /etc/zabbix/aws-rds-global-bundle.pem
 zabbix_server_db_ca_url: https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
