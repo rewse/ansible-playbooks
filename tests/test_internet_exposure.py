@@ -1407,17 +1407,24 @@ class FileBrowserBrowserPolicyTest(unittest.TestCase):
             with self.subTest(directive=directive):
                 self.assertIn(directive, directive_lines(self.text, "Header "))
 
-    def test_cross_site_api_writes_are_rejected_before_the_proxy(self):
+    def test_other_site_api_writes_are_rejected_before_the_proxy(self):
         block = re.search(
             r"(?ms)^\s*RewriteCond %\{REQUEST_METHOD\} (\S+)\n"
-            r"\s*RewriteCond %\{HTTP:Sec-Fetch-Site\} =cross-site\n"
+            r"\s*RewriteCond %\{HTTP:Sec-Fetch-Site\} (\S+)\n"
             r"\s*RewriteRule (\S+) - \[F\]$",
             self.text,
         )
         self.assertIsNotNone(block)
         assert block is not None
-        method, path = re.compile(block[1].lstrip("!")), re.compile(block[2])
+        method, path = re.compile(block[1].lstrip("!")), re.compile(block[3])
         self.assertTrue(block[1].startswith("!"))
+        # Another *.rewse.jp name is same-site but not same-origin, and a page
+        # there must not drive this API with the session cookie either.
+        fetch_site = re.compile(block[2])
+        for rejected in ("cross-site", "same-site"):
+            self.assertIsNotNone(fetch_site.search(rejected))
+        for allowed in ("none", "same-origin", "cross-site-x", "x-same-site"):
+            self.assertIsNone(fetch_site.search(allowed))
         for allowed in ("GET", "HEAD", "OPTIONS"):
             self.assertIsNotNone(method.search(allowed))
         for rejected in ("DELETE", "PATCH", "POST", "PUT"):

@@ -72,10 +72,13 @@
     # The session cookie goes with any request a browser makes to this name,
     # including one another site starts. Browsers mark those with
     # Sec-Fetch-Site, which CloudFront forwards to the origin, so a write to the
-    # API from another site is refused. A request without the header, from a
-    # client that is not a browser or from an older browser, passes.
+    # API from another site is refused. Pages on other *.rewse.jp names are
+    # same-site rather than same-origin, and are refused as well. Reads stay
+    # open, so links into FileBrowser from those pages keep working. A request
+    # without the header, from a client that is not a browser or from an older
+    # browser, passes.
     RewriteCond %{REQUEST_METHOD} !^(GET|HEAD|OPTIONS)$
-    RewriteCond %{HTTP:Sec-Fetch-Site} =cross-site
+    RewriteCond %{HTTP:Sec-Fetch-Site} ^(cross-site|same-site)$
     RewriteRule ^/api/ - [F]
 
     # The fail2ban filter matches the login request line as logged, but Apache
