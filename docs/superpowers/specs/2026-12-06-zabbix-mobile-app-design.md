@@ -68,11 +68,21 @@ flowchart LR
 adapter は独自の設定、サービス、ライフサイクルを持つので、新しいロール `zabbix_bridge_adapter` にする。`home-primary.yml` のサービス層に、名前順で `zabbix_mcp` の前に置く。
 
 - `package`: Zabbix 8.0 の `zabbix-release` と `zabbix-bridge-adapter` を入れる。zabbix_server、zabbix_agent と同じく、系列を `zabbix_bridge_adapter_version: "8.0"` として固定し、zabbix_server と一緒に手で上げる理由をコメントに書く。
-- `license`: `zabbix_bridge_adapter_eula_version` に書かれた版で `license accept` を実行する。利用者が同意した版だけを変数に書く。同意済みかどうかの判定方法（同意の記録がどこに残るか）は、実機で確かめて決める。
+- `license`: `zabbix_bridge_adapter_eula_version` に書かれた版で `license accept` を実行する。利用者が同意した版だけを変数に書く。
 - `config`: `90-local.conf` をテンプレートで置く。中身は `ServerId`、`ZabbixAPIURL=https://rewse.jp/zabbix/api_jsonrpc.php`、`ZabbixAPITLSConnect=verify_full`、OS の CA バンドルを指す `ZabbixAPITLSCAFile`、`ListenIP=127.0.0.1`、`ListenPort=10054`。`ListenHealthPort` は書かない。`AllowedAPIMethods` はパッケージの最小セットをそのまま使い、ロールでは書かない。
 - `service`: サービスを有効にして起動する。設定が変わったときはハンドラーで再起動する。
 
-`zabbix_bridge_adapter setup`（bootstrap ファイルから `50-setup.conf` を作る対話なしの初期設定）は使わない。公式の手順（[Set up Zabbix for the app](https://www.zabbix.com/documentation/current/en/app/set_up_zabbix)）は、設定ファイルの編集、`license accept`、サービスの起動だけで登録まで進む。登録コードやトークンは要らず、adapter は起動時に `ServerId` を使って Zabbix Bridge に登録し、その状態を `DataDir` に保存する。設定はすべて Ansible が管理する `90-local.conf` に書き、`50-setup.conf` はパッケージが置いた空のままにする。
+`zabbix_bridge_adapter setup` は使わない。fox で展開したバイナリ（8.0.0）を調べた結果、`setup` がするのは次の三つで、どれも adapter の動作に必須ではない。
+
+- bootstrap ファイルの `ServerId` が接続先の Zabbix と合っているかを API で確かめる（`verifyServerID`）。
+- 設定を `50-setup.conf` に書き出す。失敗したら元に戻す。
+- EULA への同意を記録する。これは `license accept` と同じ処理である。
+
+登録コードやトークンは要らず、adapter は起動時に `ServerId` を使って Zabbix Bridge に登録し、その状態を `DataDir` に保存する（ログに `instance with server id ...: enrolled` が出る）。公式の手順（[Set up Zabbix for the app](https://www.zabbix.com/documentation/current/en/app/set_up_zabbix)）も `setup` を使わず、設定ファイルの編集、`license accept`、サービスの起動だけで進む。
+
+`setup` は一回きりの生成コマンドで、値を変えたときにもう一度流す条件や、2 回目の実行を `changed=0` に保つ方法を作り込む必要がある。そのため設定はすべて Ansible が `template` で管理する `90-local.conf` に書き、`50-setup.conf` はパッケージが置いた空のままにする。`setup` の `ServerId` の照合は、利用者が *Reports > System information* から値を写すときに一度確かめれば足りる。
+
+EULA の同意状態は `zabbix_bridge_adapter license status` で確かめられる。同意済みなら `EULA "<版>" is accepted (SHA-256 ...)` と表示されるので、`license` コンポーネントはこれを見て、未同意のときだけ `license accept` を実行する。
 
 `ServerId` は Zabbix の *Reports > System information* に出る値である。adapter が Zabbix Bridge へ登録するときの識別子になるので、公開リポジトリに直接書かず、1Password の `ansible` 保管庫に置いて Secret Reference で参照する（構築側の判断）。
 
@@ -126,6 +136,6 @@ CloudFront の alias、WAF のレート制限（`RateLimitLogin` の `/zabbix/in
 ## 構築側に任せること
 
 - タスクの分け方、名前、テンプレートの細部、テストの書き方。
-- EULA の同意済みを判定する方法と、check モードでの扱い。
+- EULA の同意コマンドの check モードでの扱い。
 - 端末用ユーザー、ロール、グループの名前。
 - Push のメッセージテンプレート。既定のままでよい。
