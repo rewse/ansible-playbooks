@@ -11,3 +11,5 @@
   ansible.builtin.apt:
     name: zabbix-bridge-adapter
     update_cache: true
+  # A dry run that would first add the repository cannot resolve the package.
+  when: not (ansible_check_mode and __zabbix_bridge_adapter_release is changed)

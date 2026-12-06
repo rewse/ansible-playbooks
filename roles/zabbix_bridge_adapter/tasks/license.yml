@@ -5,6 +5,16 @@
 # ZabbixAPIURL, so this component follows config. The user's home is DataDir,
 # which must hold only the adapter's files, so Ansible's temporary files go to
 # /tmp instead.
+#
+# A dry run on a host without the package has no service user, and becoming a
+# missing user can fail before failed_when applies, so both commands wait for
+# the user to exist.
+- name: license | Look up service user
+  ansible.builtin.getent:
+    database: passwd
+    key: zabbix-bridge-adapter
+    fail_key: false
+
 - name: license | Read EULA status
   ansible.builtin.command:
     argv:
@@ -21,6 +31,7 @@
   changed_when: false
   failed_when: false
   check_mode: false
+  when: (ansible_facts.getent_passwd | default({})).get('zabbix-bridge-adapter') is not none
 
 - name: license | Accept EULA
   ansible.builtin.command:
@@ -37,10 +48,8 @@
   become_user: zabbix-bridge-adapter
   vars:
     ansible_remote_tmp: /tmp
-  # A first dry run installs nothing, so the service user does not exist and
-  # the status result has no stdout. Accepting then waits for the real run.
   when:
-    - __zabbix_bridge_adapter_license.stdout is defined
+    - (ansible_facts.getent_passwd | default({})).get('zabbix-bridge-adapter') is not none
     - zabbix_bridge_adapter_eula_accepted not in __zabbix_bridge_adapter_license.stdout
   changed_when: true
   notify: Restart zabbix-bridge-adapter

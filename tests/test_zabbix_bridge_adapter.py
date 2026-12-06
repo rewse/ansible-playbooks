@@ -93,11 +93,31 @@ class ZabbixBridgeAdapterRoleTest(unittest.TestCase):
         apt = tasks["package | Install package"]["ansible.builtin.apt"]
         self.assertEqual(apt["name"], "zabbix-bridge-adapter")
         self.assertIs(apt["update_cache"], True)
+        # A dry run that would first add the repository cannot resolve the
+        # package yet.
+        self.assertEqual(
+            tasks["package | Install package"]["when"],
+            "not (ansible_check_mode and __zabbix_bridge_adapter_release is changed)",
+        )
+
+
+USER_EXISTS = "(ansible_facts.getent_passwd | default({})).get('zabbix-bridge-adapter') is not none"
 
 
 class ZabbixBridgeAdapterLicenseTest(unittest.TestCase):
+    def test_service_user_is_looked_up_first(self):
+        tasks = load_yaml(ROLE / "tasks" / "license.yml")
+        self.assertEqual(tasks[0]["name"], "license | Look up service user")
+        self.assertEqual(
+            tasks[0]["ansible.builtin.getent"],
+            {"database": "passwd", "key": "zabbix-bridge-adapter", "fail_key": False},
+        )
+
     def test_status_is_read_without_changes(self):
         task = tasks_by_name("license.yml")["license | Read EULA status"]
+        # Without the package the user does not exist, and becoming it can
+        # fail before failed_when applies.
+        self.assertEqual(task["when"], USER_EXISTS)
         self.assertEqual(
             task["ansible.builtin.command"]["argv"],
             ["zabbix_bridge_adapter", "-c", CONF, "license", "status"],
@@ -138,13 +158,10 @@ class ZabbixBridgeAdapterLicenseTest(unittest.TestCase):
         # The service user's home is DataDir, which must hold only the
         # adapter's own files.
         self.assertEqual(task["vars"], {"ansible_remote_tmp": "/tmp"})
-        # A first dry run installs nothing, so the service user does not exist
-        # and the status result has no stdout; accepting then waits for the
-        # real run.
         self.assertEqual(
             task["when"],
             [
-                "__zabbix_bridge_adapter_license.stdout is defined",
+                USER_EXISTS,
                 (
                     "zabbix_bridge_adapter_eula_accepted not in "
                     "__zabbix_bridge_adapter_license.stdout"
