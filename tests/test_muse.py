@@ -178,9 +178,16 @@ class StateTest(unittest.TestCase):
         defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
         self.assertEqual(defaults["muse_state"], "present")
 
-    def test_hotel_removes_the_account(self):
+    def test_hotel_does_not_apply_the_role(self):
+        plays = yaml.safe_load((REPO_ROOT / "home-secondary.yml").read_text())
+        roles = [
+            role["role"] if isinstance(role, dict) else role
+            for play in plays
+            for role in play.get("roles", [])
+        ]
+        self.assertNotIn("muse", roles)
         path = REPO_ROOT / "inventory" / "host_vars" / "hotel.rewse.jp" / "muse.yml"
-        self.assertEqual(yaml.safe_load(path.read_text()), {"muse_state": "absent"})
+        self.assertFalse(path.exists())
 
     def test_fox_keeps_the_account(self):
         path = REPO_ROOT / "inventory" / "host_vars" / "fox.rewse.jp" / "muse.yml"
