@@ -1,0 +1,12 @@
+---
+zabbix_bridge_adapter_api_url: https://rewse.jp/zabbix/api_jsonrpc.php
+# The line `license status` prints once the configured EULA version is accepted.
+zabbix_bridge_adapter_eula_accepted: 'EULA "{{ zabbix_bridge_adapter_eula_version }}" is accepted'
+# The EULA version the owner has read and accepted. Accept a new version only
+# after the owner has agreed to it.
+zabbix_bridge_adapter_eula_version: "2026-09-29"
+zabbix_bridge_adapter_listen_port: 10054
+zabbix_bridge_adapter_server_id: "{{ lookup('pipe', 'op read \"op://ansible/ojh535fcksa6swql2luj66mob4/server_id\"') }}"
+# The release series of the Zabbix apt repository. Pinned because the adapter
+# must match zabbix_server, which moves to a new series by hand.
+zabbix_bridge_adapter_version: "8.0"

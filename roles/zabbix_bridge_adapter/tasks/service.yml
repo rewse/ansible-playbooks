@@ -1,0 +1,7 @@
+---
+- name: service | Enable and start service
+  ansible.builtin.systemd:
+    name: zabbix-bridge-adapter
+    enabled: true
+    state: started
+  when: not ansible_check_mode

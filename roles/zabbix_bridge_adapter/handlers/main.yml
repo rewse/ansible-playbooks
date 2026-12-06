@@ -1,0 +1,6 @@
+---
+- name: Restart zabbix-bridge-adapter
+  ansible.builtin.systemd:
+    name: zabbix-bridge-adapter
+    state: restarted
+  when: not ansible_check_mode

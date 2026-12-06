@@ -88,6 +88,9 @@
     - role: teslamate
       tags:
         - teslamate
+    - role: zabbix_bridge_adapter
+      tags:
+        - zabbix_bridge_adapter
     - role: zabbix_mcp
       tags:
         - zabbix_mcp

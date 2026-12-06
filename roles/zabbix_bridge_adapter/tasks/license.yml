@@ -1,0 +1,55 @@
+---
+# No module records the EULA acceptance, so the adapter's own CLI reads and
+# writes it. The acceptance record belongs to the service user, so both
+# commands run as that user. The CLI loads the config first, which must name
+# ZabbixAPIURL, so this component follows config. The user's home is DataDir,
+# which must hold only the adapter's files, so Ansible's temporary files go to
+# /tmp instead.
+#
+# A dry run on a host without the package has no service user, and becoming a
+# missing user can fail before failed_when applies, so both commands wait for
+# the user to exist.
+- name: license | Look up service user
+  ansible.builtin.getent:
+    database: passwd
+    key: zabbix-bridge-adapter
+    fail_key: false
+
+- name: license | Read EULA status
+  ansible.builtin.command:
+    argv:
+      - zabbix_bridge_adapter
+      - -c
+      - /etc/zabbix/zabbix_bridge_adapter.conf
+      - license
+      - status
+  become: true
+  become_user: zabbix-bridge-adapter
+  vars:
+    ansible_remote_tmp: /tmp
+  register: __zabbix_bridge_adapter_license
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: (ansible_facts.getent_passwd | default({})).get('zabbix-bridge-adapter') is not none
+
+- name: license | Accept EULA
+  ansible.builtin.command:
+    argv:
+      - zabbix_bridge_adapter
+      - -c
+      - /etc/zabbix/zabbix_bridge_adapter.conf
+      - license
+      - accept
+      - --non-interactive
+      - --version
+      - "{{ zabbix_bridge_adapter_eula_version }}"
+  become: true
+  become_user: zabbix-bridge-adapter
+  vars:
+    ansible_remote_tmp: /tmp
+  when:
+    - (ansible_facts.getent_passwd | default({})).get('zabbix-bridge-adapter') is not none
+    - zabbix_bridge_adapter_eula_accepted not in __zabbix_bridge_adapter_license.stdout
+  changed_when: true
+  notify: Restart zabbix-bridge-adapter
