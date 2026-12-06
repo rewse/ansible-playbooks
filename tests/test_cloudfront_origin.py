@@ -70,11 +70,16 @@ class RemoteIpTest(unittest.TestCase):
             text = (HTTPD / "templates" / name).read_text()
             self.assertTrue(text.startswith("{{ ansible_managed | comment }}"), name)
 
+    # VPN clients reach this host through the site-to-site tunnel to the VPC
+    # without NAT, so they appear with their aws_private_ipv4 addresses over
+    # IPv4 and with aws_public_ipv6 addresses over IPv6.
     HOME_NETWORKS = (
         "home_private_ipv4",
         "home_private_ipv6",
         "home_public_ipv4",
         "home_public_ipv6",
+        "aws_private_ipv4",
+        "aws_public_ipv6",
     )
 
     @staticmethod
@@ -91,11 +96,12 @@ class RemoteIpTest(unittest.TestCase):
         assert parser.sections() == []
         return parser.defaults()["ignoreip"].split()
 
-    def test_fail2ban_never_bans_cloudfront_or_home(self):
+    def test_fail2ban_never_bans_cloudfront_home_or_vpn(self):
         # If an edge address ever shows up as the client, banning it would
         # deny every visitor that CloudFront routes through it. A home client
         # appears as a home address, private when it reaches this host
-        # directly and public when it comes through CloudFront.
+        # directly and public when it comes through CloudFront. A VPN client
+        # appears as its address on the VPN.
         prefixes = ["130.176.0.0/18", "64.252.64.0/18"]
         networks = yaml.safe_load(SITE.read_text())["networks"]
         self.assertEqual(
