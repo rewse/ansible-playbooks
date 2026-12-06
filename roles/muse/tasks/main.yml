@@ -1,15 +1,24 @@
 ---
 - name: Import firewall tasks
   ansible.builtin.import_tasks: firewall.yml
+  when: muse_state == 'present'
   tags:
     - muse_firewall
 
 - name: Import user tasks
   ansible.builtin.import_tasks: user.yml
+  when: muse_state == 'present'
   tags:
     - muse_user
 
 - name: Import pgpass tasks
   ansible.builtin.import_tasks: pgpass.yml
+  when: muse_state == 'present'
   tags:
     - muse_pgpass
+
+- name: Import removal tasks
+  ansible.builtin.import_tasks: removal.yml
+  when: muse_state == 'absent'
+  tags:
+    - muse_removal

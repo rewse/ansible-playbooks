@@ -1,0 +1,4 @@
+---
+# present installs the account, its firewall rules, and its pgpass entries;
+# absent deletes them from a host that no longer gives Muse a login.
+muse_state: present
