@@ -78,14 +78,6 @@
     line: "MaxHousekeeperDelete=20000"
   notify: Restart zabbix-server
 
-- name: server | Set AllowUnsupportedDBVersions
-  ansible.builtin.lineinfile:
-    dest: /etc/zabbix/zabbix_server.conf
-    insertafter: "^# AllowUnsupportedDBVersions="
-    regexp: "^AllowUnsupportedDBVersions="
-    line: "AllowUnsupportedDBVersions=1"
-  notify: Restart zabbix-server
-
 - name: server | Set HistoryCacheSize
   ansible.builtin.lineinfile:
     dest: /etc/zabbix/zabbix_server.conf
@@ -108,4 +100,11 @@
     insertafter: "^# Fping6Location="
     regexp: "^Fping6Location="
     line: "Fping6Location=/usr/bin/fping6"
+  notify: Restart zabbix-server
+
+- name: server | Remove AllowUnsupportedDBVersions
+  ansible.builtin.lineinfile:
+    dest: /etc/zabbix/zabbix_server.conf
+    regexp: "^AllowUnsupportedDBVersions="
+    state: absent
   notify: Restart zabbix-server
