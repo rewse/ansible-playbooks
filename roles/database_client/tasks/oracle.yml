@@ -94,7 +94,7 @@
 
 - name: oracle | Link ojdbc.jar
   ansible.builtin.file:
-    src: "{{ __database_client_instantclient_dir }}/ojdbc8.jar"
+    src: "{{ __database_client_instantclient_dir }}/ojdbc11.jar"
     dest: /usr/share/java/ojdbc11.jar
     state: link
   when: __database_client_instantclient_dir is defined
