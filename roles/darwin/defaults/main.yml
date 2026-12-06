@@ -11,3 +11,6 @@ darwin_extra_mas_apps: []
 # Port a launch daemon serves SSH on. Setting it places the daemon; removing
 # it unloads and deletes the daemon.
 # darwin_sshd_port: 31022
+# Hide the menu bar indicator for System & App Protection Override. Setting it
+# back to false leaves the hidden state in place.
+darwin_transparency_indicator_hidden: false

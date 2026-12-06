@@ -50,6 +50,11 @@
   tags:
     - darwin_sshd
 
+- name: Import transparency_indicator tasks
+  ansible.builtin.import_tasks: transparency_indicator.yml
+  tags:
+    - darwin_transparency_indicator
+
 - name: Import path tasks
   ansible.builtin.import_tasks: path.yml
   tags:

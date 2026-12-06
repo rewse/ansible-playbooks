@@ -1,0 +1,46 @@
+---
+# macOS shows a menu bar indicator while an app granted System & App
+# Protection Override controls another app. Utilities such as window managers
+# and key remappers do that all the time and need the full grant, so the
+# indicator never goes away. These undocumented keys hide it per user without
+# changing any grant; macOS applies them after a restart, and an update can
+# change or ignore them.
+- name: transparency_indicator | Read Live Activity authorizations
+  # osx_defaults cannot read or write a single entry of a dictionary.
+  ansible.builtin.command:
+    argv:
+      - defaults
+      - read
+      - com.apple.liveactivitiesd
+      - AppAuthorizationRecords
+  register: __darwin_transparency_indicator_records
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: darwin_transparency_indicator_hidden
+
+- name: transparency_indicator | Deny the Live Activity
+  # osx_defaults cannot add an entry to a dictionary.
+  ansible.builtin.command:
+    argv:
+      - defaults
+      - write
+      - com.apple.liveactivitiesd
+      - AppAuthorizationRecords
+      - -dict-add
+      - "{{ darwin_transparency_indicator_agent }}"
+      - -int
+      - "0"
+  changed_when: true
+  when:
+    - darwin_transparency_indicator_hidden
+    - __darwin_transparency_indicator_records.stdout is not search('"' ~ darwin_transparency_indicator_agent ~ '" = 0;')
+
+- name: transparency_indicator | Hide the status item
+  community.general.osx_defaults:
+    domain: "{{ darwin_transparency_indicator_agent }}"
+    host: currentHost
+    key: NSStatusItem VisibleCC Item-0
+    type: bool
+    value: false
+  when: darwin_transparency_indicator_hidden

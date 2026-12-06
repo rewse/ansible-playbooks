@@ -34,6 +34,8 @@ darwin_sshd_authorized_keys:
   # Rex for iOS on the iPad.
   - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBLaaeaihr3SD59CmB/XcnSZtQAwMcH73oupyJ+gER0GaaBYSeQmj2vvmmolD0amBU66G/FlmTrcbeH7rCWnskp0= rex@chemical
 
+darwin_transparency_indicator_hidden: true
+
 # Install by hand; these have no Homebrew cask or App Store entry:
 #   adbLink                    https://adblink.me/download/
 #   HoudahGPS                  https://www.houdah.com/houdahGPS/download.html

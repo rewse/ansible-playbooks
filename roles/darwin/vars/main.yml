@@ -169,6 +169,8 @@ darwin_sshd_config_path: /etc/ssh/sshd_config.d/000-key-only.conf
 darwin_sshd_daemon_label: jp.rewse.sshd
 darwin_sshd_daemon_path: /Library/LaunchDaemons/jp.rewse.sshd.plist
 
+darwin_transparency_indicator_agent: com.apple.accessibility.AXVisualSupportAgent
+
 darwin_visual_explainer_prefix: "{{ ansible_facts['env']['HOME'] }}/.agents"
 
 # The 7.7.0 NuGet package lacks DotnetToolSettings.xml, so dotnet tool install
