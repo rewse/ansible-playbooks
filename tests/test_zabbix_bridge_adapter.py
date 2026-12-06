@@ -131,10 +131,16 @@ class ZabbixBridgeAdapterLicenseTest(unittest.TestCase):
         )
         self.assertEqual(task["become_user"], "zabbix-bridge-adapter")
         self.assertIs(task["become"], True)
+        # A first dry run installs nothing, so the service user does not exist
+        # and the status result has no stdout; accepting then waits for the
+        # real run.
         self.assertEqual(
             task["when"],
-            "zabbix_bridge_adapter_eula_accepted not in "
-            "__zabbix_bridge_adapter_license.stdout",
+            [
+                "__zabbix_bridge_adapter_license.stdout is defined",
+                "zabbix_bridge_adapter_eula_accepted not in "
+                "__zabbix_bridge_adapter_license.stdout",
+            ],
         )
         self.assertIs(task["changed_when"], True)
         self.assertEqual(task["notify"], "Restart zabbix-bridge-adapter")

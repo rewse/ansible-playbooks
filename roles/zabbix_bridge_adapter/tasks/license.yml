@@ -30,6 +30,10 @@
       - "{{ zabbix_bridge_adapter_eula_version }}"
   become: true
   become_user: zabbix-bridge-adapter
-  when: zabbix_bridge_adapter_eula_accepted not in __zabbix_bridge_adapter_license.stdout
+  # A first dry run installs nothing, so the service user does not exist and
+  # the status result has no stdout. Accepting then waits for the real run.
+  when:
+    - __zabbix_bridge_adapter_license.stdout is defined
+    - zabbix_bridge_adapter_eula_accepted not in __zabbix_bridge_adapter_license.stdout
   changed_when: true
   notify: Restart zabbix-bridge-adapter
