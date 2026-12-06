@@ -1,0 +1,37 @@
+---
+# The account goes first, so its firewall rules confine it until it can no
+# longer sign in. Deleting the home directory also deletes the authorized key
+# and the pgpass file. userdel refuses while muse has running processes.
+- name: removal | Delete user
+  ansible.builtin.user:
+    name: muse
+    state: absent
+    remove: true
+
+- name: removal | Delete group
+  ansible.builtin.group:
+    name: muse
+    state: absent
+
+- name: removal | Check firewall unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/muse-firewall.service
+  register: __muse_firewall_unit_file
+
+# Stopping runs the unit's ExecStop, which deletes the nft table. The systemd
+# module fails on a unit that does not exist, so a rerun skips this.
+- name: removal | Stop and disable firewall service
+  ansible.builtin.systemd:
+    name: muse-firewall
+    state: stopped
+    enabled: false
+  when: __muse_firewall_unit_file.stat.exists
+
+- name: removal | Delete firewall files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nftables.d/muse.nft
+    - /etc/systemd/system/muse-firewall.service
+  notify: Reload systemd

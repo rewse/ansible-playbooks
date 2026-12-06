@@ -166,5 +166,90 @@ class FirewallServiceTest(unittest.TestCase):
         self.assertEqual(firewall["tags"], ["muse_firewall"])
 
 
+def main_imports() -> dict[str, dict]:
+    main = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text())
+    return {t["ansible.builtin.import_tasks"]: t for t in main}
+
+
+class StateTest(unittest.TestCase):
+    """muse_state selects between installing the account and removing it."""
+
+    def test_state_defaults_to_present(self):
+        defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
+        self.assertEqual(defaults["muse_state"], "present")
+
+    def test_hotel_removes_the_account(self):
+        path = REPO_ROOT / "inventory" / "host_vars" / "hotel.rewse.jp" / "muse.yml"
+        self.assertEqual(yaml.safe_load(path.read_text()), {"muse_state": "absent"})
+
+    def test_fox_keeps_the_account(self):
+        path = REPO_ROOT / "inventory" / "host_vars" / "fox.rewse.jp" / "muse.yml"
+        self.assertFalse(path.exists())
+
+    def test_install_components_run_only_when_present(self):
+        imports = main_imports()
+        for name in ("firewall.yml", "user.yml", "pgpass.yml"):
+            with self.subTest(name=name):
+                self.assertEqual(imports[name]["when"], "muse_state == 'present'")
+
+    def test_removal_runs_only_when_absent(self):
+        removal = main_imports()["removal.yml"]
+        self.assertEqual(removal["when"], "muse_state == 'absent'")
+        self.assertEqual(removal["tags"], ["muse_removal"])
+
+
+class RemovalTest(unittest.TestCase):
+    def setUp(self):
+        self.tasks = yaml.safe_load((ROLE / "tasks" / "removal.yml").read_text())
+        self.names = [t["name"] for t in self.tasks]
+
+    def task_with(self, module: str, **fields) -> dict:
+        return next(
+            t
+            for t in self.tasks
+            if module in t
+            and all(t[module].get(key) == value for key, value in fields.items())
+        )
+
+    def test_user_and_its_home_are_deleted(self):
+        user = self.task_with("ansible.builtin.user", name="muse")
+        self.assertEqual(user["ansible.builtin.user"]["state"], "absent")
+        # remove deletes the home directory, and with it the authorized key
+        # and the pgpass file.
+        self.assertIs(user["ansible.builtin.user"]["remove"], True)
+        group = self.task_with("ansible.builtin.group", name="muse")
+        self.assertEqual(group["ansible.builtin.group"]["state"], "absent")
+        self.assertLess(self.names.index(user["name"]), self.names.index(group["name"]))
+
+    def test_firewall_is_stopped_and_its_files_deleted(self):
+        service = self.task_with("ansible.builtin.systemd", name="muse-firewall")
+        # Stopping runs ExecStop, which deletes the nft table.
+        self.assertEqual(service["ansible.builtin.systemd"]["state"], "stopped")
+        self.assertIs(service["ansible.builtin.systemd"]["enabled"], False)
+        # The systemd module fails on a unit that no longer exists, so a rerun
+        # skips it.
+        self.assertIn("stat.exists", service["when"])
+        for path in (RULES, "/etc/systemd/system/muse-firewall.service"):
+            with self.subTest(path=path):
+                removal = next(
+                    t
+                    for t in self.tasks
+                    if t.get("ansible.builtin.file", {}).get("state") == "absent"
+                    and path in t.get("loop", [])
+                )
+                self.assertLess(
+                    self.names.index(service["name"]),
+                    self.names.index(removal["name"]),
+                )
+
+    def test_firewall_outlives_the_account(self):
+        # The rules confine muse while the account can still sign in.
+        user = self.task_with("ansible.builtin.user", name="muse")
+        service = self.task_with("ansible.builtin.systemd", name="muse-firewall")
+        self.assertLess(
+            self.names.index(user["name"]), self.names.index(service["name"])
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
