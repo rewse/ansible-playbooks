@@ -12,13 +12,14 @@
 # that resolves it through the home DNS reaches this host directly from a home
 # private address or a home public IPv6 address.
 #
-# Never ban a VPN client either. It reaches this host through alfa and the
-# tunnel the home router routes aws_private_ipv4 over, without NAT to a home
-# address, so it appears with an address in aws_private_ipv4.
+# Never ban a VPN client either. Over IPv4 it reaches this host through alfa
+# and the tunnel the home router routes aws_private_ipv4 over, without NAT to a
+# home address, so it appears with an address in aws_private_ipv4. Over IPv6 it
+# leaves the VPC from aws_public_ipv6.
 [DEFAULT]
 ignoreip = 127.0.0.1/8 ::1
 {# Each network is a CIDR or a list of CIDRs. #}
-{% for value in [networks.home_private_ipv4, networks.home_private_ipv6, networks.home_public_ipv4, networks.home_public_ipv6, networks.aws_private_ipv4] %}
+{% for value in [networks.home_private_ipv4, networks.home_private_ipv6, networks.home_public_ipv4, networks.home_public_ipv6, networks.aws_private_ipv4, networks.aws_public_ipv6] %}
 {% for cidr in ([value] if value is string else value) %}
            {{ cidr }}
 {% endfor %}

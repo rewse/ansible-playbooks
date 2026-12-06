@@ -71,13 +71,15 @@ class RemoteIpTest(unittest.TestCase):
             self.assertTrue(text.startswith("{{ ansible_managed | comment }}"), name)
 
     # VPN clients reach this host through the site-to-site tunnel to the VPC
-    # without NAT, so they appear with their aws_private_ipv4 addresses.
+    # without NAT, so they appear with their aws_private_ipv4 addresses over
+    # IPv4 and with aws_public_ipv6 addresses over IPv6.
     HOME_NETWORKS = (
         "home_private_ipv4",
         "home_private_ipv6",
         "home_public_ipv4",
         "home_public_ipv6",
         "aws_private_ipv4",
+        "aws_public_ipv6",
     )
 
     @staticmethod
