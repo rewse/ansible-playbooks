@@ -6,7 +6,9 @@ ServerId={{ zabbix_bridge_adapter_server_id }}
 ZabbixAPIURL={{ zabbix_bridge_adapter_api_url }}
 ZabbixAPITLSConnect=verify_full
 ZabbixAPITLSCAFile=/etc/ssl/certs/ca-certificates.crt
-# Only zabbix-server on this host connects. ListenHealthPort stays unset so the
-# health service does not start: its default port, 8081, is zabbix-mcp's.
+# Only zabbix-server on this host connects. The health service starts even
+# when ListenHealthPort is unset, on 8081, which zabbix-mcp holds, and the
+# adapter exits when it cannot bind, so it gets a port of its own.
 ListenIP=127.0.0.1
 ListenPort={{ zabbix_bridge_adapter_listen_port }}
+ListenHealthPort=10055

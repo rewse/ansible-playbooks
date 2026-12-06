@@ -54,8 +54,9 @@ class ZabbixBridgeAdapterRoleTest(unittest.TestCase):
             imports,
             [
                 ("package.yml", ["zabbix_bridge_adapter_package"]),
-                ("license.yml", ["zabbix_bridge_adapter_license"]),
+                # license reads the config, which must name ZabbixAPIURL.
                 ("config.yml", ["zabbix_bridge_adapter_config"]),
+                ("license.yml", ["zabbix_bridge_adapter_license"]),
                 ("service.yml", ["zabbix_bridge_adapter_service"]),
             ],
         )
@@ -103,6 +104,9 @@ class ZabbixBridgeAdapterLicenseTest(unittest.TestCase):
         )
         self.assertEqual(task["become_user"], "zabbix-bridge-adapter")
         self.assertIs(task["become"], True)
+        # The service user's home is DataDir, which must hold only the
+        # adapter's own files.
+        self.assertEqual(task["vars"], {"ansible_remote_tmp": "/tmp"})
         self.assertIs(task["changed_when"], False)
         self.assertIs(task["failed_when"], False)
         self.assertIs(task["check_mode"], False)
@@ -131,6 +135,9 @@ class ZabbixBridgeAdapterLicenseTest(unittest.TestCase):
         )
         self.assertEqual(task["become_user"], "zabbix-bridge-adapter")
         self.assertIs(task["become"], True)
+        # The service user's home is DataDir, which must hold only the
+        # adapter's own files.
+        self.assertEqual(task["vars"], {"ansible_remote_tmp": "/tmp"})
         # A first dry run installs nothing, so the service user does not exist
         # and the status result has no stdout; accepting then waits for the
         # real run.
@@ -160,13 +167,15 @@ class ZabbixBridgeAdapterConfigTest(unittest.TestCase):
             "ZabbixAPITLSCAFile=/etc/ssl/certs/ca-certificates.crt",
             "ListenIP=127.0.0.1",
             "ListenPort=10054",
+            # The health service starts even when this is unset, on 8081,
+            # which zabbix-mcp holds, and the adapter then exits.
+            "ListenHealthPort=10055",
         ):
             with self.subTest(line=expected):
                 self.assertIn(expected, lines)
 
-    def test_local_config_leaves_health_port_and_methods_alone(self):
+    def test_local_config_leaves_methods_alone(self):
         text = render("90-local.conf.j2")
-        self.assertNotRegex(text, r"(?m)^ListenHealthPort=")
         self.assertNotRegex(text, r"(?m)^AllowedAPIMethods=")
 
     def test_local_config_task_hides_the_server_id(self):

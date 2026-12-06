@@ -31,7 +31,7 @@ iPhone での Zabbix の通知を、有償の IntelliTrend Mobile から Zabbix 
 
 - Zabbix は 8.0.0 で、fox（Ubuntu 24.04、arm64）で動いている。`zabbix-bridge-adapter` パッケージ（8.0.0）は、zabbix_server と zabbix_agent が入れる Zabbix 8.0 の apt リポジトリにある。
 - adapter が Zabbix Bridge へ接続するのは外向きの HTTPS と gRPC（443）だけである。Zabbix server から adapter への接続（`ListenPort`、既定 10054）と adapter から Zabbix API への接続は fox の中で閉じる。
-- adapter のヘルスチェック用ポート（`ListenHealthPort`）は、指定すると既定で 8081 を使い、zabbix-mcp とぶつかる。指定しなければヘルスチェックは起動しない。
+- adapter のヘルスチェック用ポート（`ListenHealthPort`）は、指定しなくても既定の 8081 で起動し、zabbix-mcp とぶつかると adapter ごと終了する（8.0.0 で確認）。そのため 10055 を指定する。
 - プッシュ通知は adapter 1 台あたり 1 日 500 件まで（端末数 × 件数）。直近 30 日の障害は 106 件（1 日あたり約 3.5 件）なので、復旧を含めても上限より十分少ない。
 - adapter の起動には EULA（版 `2026-09-29`）への同意が必要である。同意は `zabbix_bridge_adapter license accept --non-interactive --version <版>` で行い、利用者が本文を読んで同意を決める。
 - adapter は登録状態と暗号鍵を `DataDir`（`/var/lib/zabbix-bridge-adapter`、0700）に保存する。失うと同じ Zabbix server を登録し直せないことがあるため、このディレクトリをロールの管理で消してはならない。
@@ -69,7 +69,7 @@ adapter は独自の設定、サービス、ライフサイクルを持つので
 
 - `package`: Zabbix 8.0 の `zabbix-release` と `zabbix-bridge-adapter` を入れる。zabbix_server、zabbix_agent と同じく、系列を `zabbix_bridge_adapter_version: "8.0"` として固定し、zabbix_server と一緒に手で上げる理由をコメントに書く。
 - `license`: `zabbix_bridge_adapter_eula_version` に書かれた版で `license accept` を実行する。利用者が同意した版だけを変数に書く。
-- `config`: `90-local.conf` をテンプレートで置く。中身は `ServerId`、`ZabbixAPIURL=https://rewse.jp/zabbix/api_jsonrpc.php`、`ZabbixAPITLSConnect=verify_full`、OS の CA バンドルを指す `ZabbixAPITLSCAFile`、`ListenIP=127.0.0.1`、`ListenPort=10054`。`ListenHealthPort` は書かない。`AllowedAPIMethods` はパッケージの最小セットをそのまま使い、ロールでは書かない。
+- `config`: `90-local.conf` をテンプレートで置く。中身は `ServerId`、`ZabbixAPIURL=https://rewse.jp/zabbix/api_jsonrpc.php`、`ZabbixAPITLSConnect=verify_full`、OS の CA バンドルを指す `ZabbixAPITLSCAFile`、`ListenIP=127.0.0.1`、`ListenPort=10054`、`ListenHealthPort=10055`。`AllowedAPIMethods` はパッケージの最小セットをそのまま使い、ロールでは書かない。
 - `service`: サービスを有効にして起動する。設定が変わったときはハンドラーで再起動する。
 
 `zabbix_bridge_adapter setup` は使わない。fox で展開したバイナリ（8.0.0）を調べた結果、`setup` がするのは次の三つで、どれも adapter の動作に必須ではない。
@@ -127,7 +127,7 @@ CloudFront の alias、WAF のレート制限（`RateLimitLogin` の `/zabbix/in
 ## 確認すること
 
 - 適用した各タグの 2 回目の実行が `changed=0` になる。check モードが失敗しない。
-- `ss -ltnp` で adapter の待ち受けが `127.0.0.1:10054` だけで、8081 は zabbix-mcp のままである。
+- `ss -ltnp` で adapter の待ち受けが `127.0.0.1:10054` と `127.0.0.1:10055` だけで、8081 は zabbix-mcp のままである。
 - adapter のログに、Zabbix Bridge への登録とアクセストークンの取得の成功が出る。
 - 利用者の iPhone に、障害と復旧の両方の通知が届く。
 - CloudFront 経由（自宅の外、または `curl --resolve` で CloudFront のエッジを指定）で `https://zabbix.rewse.jp/zabbix/` と `/zabbix/api_jsonrpc.php` が 403 になる。自宅とオフィスからは Web 画面を使える。zabbix-mcp は今までどおり API を呼べる。
