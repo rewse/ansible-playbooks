@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+#
+# AllowedAPIMethods stays as the package sets it in zabbix_bridge_adapter.conf:
+# the minimal set the mobile app needs.
+ServerId={{ zabbix_bridge_adapter_server_id }}
+ZabbixAPIURL={{ zabbix_bridge_adapter_api_url }}
+ZabbixAPITLSConnect=verify_full
+ZabbixAPITLSCAFile=/etc/ssl/certs/ca-certificates.crt
+# Only zabbix-server on this host connects. ListenHealthPort stays unset so the
+# health service does not start: its default port, 8081, is zabbix-mcp's.
+ListenIP=127.0.0.1
+ListenPort={{ zabbix_bridge_adapter_listen_port }}

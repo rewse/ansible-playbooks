@@ -1,0 +1,35 @@
+---
+# No module records the EULA acceptance, so the adapter's own CLI reads and
+# writes it. The acceptance record belongs to the service user, so both
+# commands run as that user.
+- name: license | Read EULA status
+  ansible.builtin.command:
+    argv:
+      - zabbix_bridge_adapter
+      - -c
+      - /etc/zabbix/zabbix_bridge_adapter.conf
+      - license
+      - status
+  become: true
+  become_user: zabbix-bridge-adapter
+  register: __zabbix_bridge_adapter_license
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: license | Accept EULA
+  ansible.builtin.command:
+    argv:
+      - zabbix_bridge_adapter
+      - -c
+      - /etc/zabbix/zabbix_bridge_adapter.conf
+      - license
+      - accept
+      - --non-interactive
+      - --version
+      - "{{ zabbix_bridge_adapter_eula_version }}"
+  become: true
+  become_user: zabbix-bridge-adapter
+  when: zabbix_bridge_adapter_eula_accepted not in __zabbix_bridge_adapter_license.stdout
+  changed_when: true
+  notify: Restart zabbix-bridge-adapter

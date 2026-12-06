@@ -1,0 +1,10 @@
+---
+- name: config | Deploy local config
+  ansible.builtin.template:
+    src: 90-local.conf.j2
+    dest: /etc/zabbix/zabbix_bridge_adapter.d/90-local.conf
+    owner: root
+    group: zabbix-bridge-adapter
+    mode: "0640"
+  no_log: true
+  notify: Restart zabbix-bridge-adapter

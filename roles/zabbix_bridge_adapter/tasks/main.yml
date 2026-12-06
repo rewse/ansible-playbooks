@@ -1,0 +1,20 @@
+---
+- name: Import package tasks
+  ansible.builtin.import_tasks: package.yml
+  tags:
+    - zabbix_bridge_adapter_package
+
+- name: Import license tasks
+  ansible.builtin.import_tasks: license.yml
+  tags:
+    - zabbix_bridge_adapter_license
+
+- name: Import config tasks
+  ansible.builtin.import_tasks: config.yml
+  tags:
+    - zabbix_bridge_adapter_config
+
+- name: Import service tasks
+  ansible.builtin.import_tasks: service.yml
+  tags:
+    - zabbix_bridge_adapter_service
