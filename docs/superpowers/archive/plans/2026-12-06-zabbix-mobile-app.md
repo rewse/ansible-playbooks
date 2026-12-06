@@ -8,7 +8,7 @@
 
 **Tech Stack:** Ansible（ansible-core）、Apache 2.4、Zabbix 8.0（zabbix-bridge-adapter 8.0.0）、Python unittest（pytest で実行）、mcporter（zabbix MCP）。
 
-**Spec:** `docs/superpowers/specs/2026-12-06-zabbix-mobile-app-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-12-06-zabbix-mobile-app-design.md`
 
 ## Global Constraints
 
