@@ -138,8 +138,10 @@ class ZabbixBridgeAdapterLicenseTest(unittest.TestCase):
             task["when"],
             [
                 "__zabbix_bridge_adapter_license.stdout is defined",
-                "zabbix_bridge_adapter_eula_accepted not in "
-                "__zabbix_bridge_adapter_license.stdout",
+                (
+                    "zabbix_bridge_adapter_eula_accepted not in "
+                    "__zabbix_bridge_adapter_license.stdout"
+                ),
             ],
         )
         self.assertIs(task["changed_when"], True)
