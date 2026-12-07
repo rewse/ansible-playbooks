@@ -128,13 +128,13 @@ class DarwinTest(unittest.TestCase):
 
 
 class PlaybookTest(unittest.TestCase):
-    PLAYBOOKS = [
+    PLAYBOOKS = (
         "cloud-workstation.yml",
         "darwin-business.yml",
         "darwin-personal.yml",
         "home-primary.yml",
         "home-secondary.yml",
-    ]
+    )
 
     def test_leaf_follows_chezmoi_with_its_tag(self):
         for playbook in self.PLAYBOOKS:
