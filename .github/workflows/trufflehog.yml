@@ -17,6 +17,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          # The action scans the local main branch, which checkout creates
+          # only when it checks out main, even when dispatched on another ref.
+          ref: main
 
       - uses: rewse/actions/trufflehog@ae0972e408b1c7ec19af1cad1cff9894dce1f8d6  # v2.1.1
         with:
