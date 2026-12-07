@@ -1,4 +1,8 @@
 ---
+# Leaf documents its Homebrew tap for macOS. Homebrew has no release cooldown,
+# so the Macs get each release at once while Linux waits out
+# supply_chain_cooldown_days, as with the other taps in roles/darwin. The
+# formula's sha256 pins the archive it names.
 - name: darwin | Add tap
   community.general.homebrew_tap:
     name: "{{ leaf_tap }}"
