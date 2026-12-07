@@ -14,7 +14,7 @@ Leaf は2つの部品からなる。
 ## ゴール
 
 - youth と 7cf34ded5d65 で、Rex のパレットから Leaf のアクションを使える。
-- Mac の Rex から hotel に `ssh://` で接続してセッションを開ける。
+- Mac の Rex と、iPhone と iPad の Rex から hotel に `ssh://` で接続してセッションを開ける。
 - fox、alfa、hotel のセッションで Leaf のアクションを使ったとき、ビルドを待たずに `leaf` が起動する。
 - `chezmoi apply` が Leaf のブロックを消さず、Leaf が init.lua を書き換えても `chezmoi diff` に差分が出ない。
 - playbook の2回目の実行が `changed=0` になる。
@@ -23,7 +23,6 @@ Leaf は2つの部品からなる。
 
 - Leaf のエージェント連携（`leaf agent setup`、`leaf skills install`、`leaf hook install`）。Claude Code や Kiro の設定を書き換えるので、必要になったら別に扱う。
 - Leaf Browser とシミュレーター。これらは Mac 上でしか動かず、追加の設定も要らない。
-- iPhone と iPad の Rex から hotel への接続。fox のように `ubuntu_admin_extra_authorized_keys` へ iOS の鍵を足すことはしない。
 
 ## 制約
 
@@ -74,7 +73,9 @@ playbook: darwin-personal、darwin-business、home-primary、home-secondary、cl
 
 ### ansible-playbooks: hotel の Rex
 
-home-secondary.yml に既存の `rex` ロールを足す。ロールは fox と alfa で使っているものをそのまま使い、中身は変えない。apt リポジトリ（preview チャンネル）、Ubuntu の Perl 版 rex を -1 にする pin、`rex` パッケージ、admin の linger と user unit の `rex.socket` がそろう。Mac からは fox と同じく SSH（`ssh://tats@hotel.rewse.jp:21022`）で接続する。`tests/test_rex.py` の playbook のテストが home-primary だけを見ているなら、home-secondary も確かめるように広げる。
+home-secondary.yml に既存の `rex` ロールを足す。ロールは fox と alfa で使っているものをそのまま使い、中身は変えない。apt リポジトリ（preview チャンネル）、Ubuntu の Perl 版 rex を -1 にする pin、`rex` パッケージ、admin の linger と user unit の `rex.socket` がそろう。Mac からは fox と同じく SSH（`ssh://tats@hotel.rewse.jp:21022`）で接続する。
+
+iPhone と iPad の Rex も SSH で接続する。fox の `inventory/host_vars/fox.rewse.jp/ubuntu.yml` にある iOS の鍵2本（iPhone の `rex@atom`、iPad の `rex@chemical`）を、新しく作る `inventory/host_vars/hotel.rewse.jp/ubuntu.yml` の `ubuntu_admin_extra_authorized_keys` に同じコメント付きで書く。fox のファイルにある `root@hotel` の鍵は fox のためのものなので、hotel には書かない。ubuntu ロールの `user` コンポーネントが、ubuntu ユーザーの鍵の後にこのリストを足して tats の `authorized_keys` を書き直すので、`--tags ubuntu_user` で反映する。この鍵は tats の NOPASSWD sudo も使える点は fox と同じ。hotel の SSH は UDM のポート転送（WAN 21022）で外からも届く。`tests/test_rex.py` の playbook のテストが home-primary だけを見ているなら、home-secondary も確かめるように広げる。
 
 テスト: `tests/test_leaf.py` に、既存の `tests/test_rex.py` と同じ形の契約テストを置く。アセット名の形、Linux 側の checksum 指定、`leaf rex install` を `/opt/homebrew/bin/leaf` で実行すること、5つの playbook がロールを含むことを確かめる。
 
@@ -93,14 +94,14 @@ home-secondary.yml に既存の `rex` ロールを足す。ロールは fox と 
 ### 適用順
 
 1. chezmoi の変更を先に main に入れ、両 Mac で `chezmoi apply` する。init.lua の中身は変わらない。
-2. ansible の変更を入れ、Mac、fox、alfa は `--tags leaf`、hotel は `--tags rex,leaf` で適用する。
+2. ansible の変更を入れ、Mac、fox、alfa は `--tags leaf`、hotel は `--tags ubuntu_user,rex,leaf` で適用する。
 3. Mac で `chezmoi diff` が空のままであることを確かめる。
 
 ### 確認
 
 - Mac: `leaf --version`。init.lua にブロックがあり、`dofile` の bin が `/opt/homebrew/bin/leaf` であること。Rex のパレットに Leaf のアクションが出ること。Leaf でドキュメントを開いて閉じた後も `chezmoi diff` が空であること。
 - fox と alfa: `leaf --version`。Mac から fox のセッションで「Leaf: Open Document…」を開き、ビルドせずに起動すること。
-- hotel: `rex version` と `rex server status` がそろい、`apt-cache policy rex` で Ubuntu の Perl 版 rex が -1 になっていること。Mac から `rex -S ssh://tats@hotel.rewse.jp:21022 ls` が通ること。Mac から hotel のセッションで「Leaf: Open Document…」を開き、ビルドせずに起動すること。
+- hotel: `rex version` と `rex server status` がそろい、`apt-cache policy rex` で Ubuntu の Perl 版 rex が -1 になっていること。Mac から `rex -S ssh://tats@hotel.rewse.jp:21022 ls` が通ること。ビルドせずに起動すること。iPhone と iPad の Rex に `ssh://tats@hotel.rewse.jp:21022` を Remote Host として足し、セッションを開けること（利用者が端末で確かめる）。
 - 両 playbook の2回目が `changed=0` であること。
 
 ## 実装者に任せること
