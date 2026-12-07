@@ -10,6 +10,7 @@ import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 TASKS = REPO_ROOT / "roles" / "ubuntu" / "tasks" / "user.yml"
+HOST_VARS = REPO_ROOT / "inventory" / "host_vars"
 BASE = "ssh-ed25519 AAAA1 mac\nssh-ed25519 AAAA2 ubuntu\n"
 
 
@@ -67,6 +68,22 @@ class AdminAuthorizedKeysTest(unittest.TestCase):
             (write["owner"], write["group"]), ("{{ admin_user }}", "{{ admin_user }}")
         )
         self.assertNotIn("remote_src", write)
+
+
+def extra_keys(host: str) -> list[str]:
+    data = yaml.safe_load((HOST_VARS / host / "ubuntu.yml").read_text())
+    return data["ubuntu_admin_extra_authorized_keys"]
+
+
+class HotelRexKeysTest(unittest.TestCase):
+    def test_hotel_has_the_ios_rex_keys_from_fox(self):
+        fox = [
+            k
+            for k in extra_keys("fox.rewse.jp")
+            if k.endswith((" rex@atom", " rex@chemical"))
+        ]
+        self.assertEqual(len(fox), 2)
+        self.assertEqual(extra_keys("hotel.rewse.jp"), fox)
 
 
 if __name__ == "__main__":
