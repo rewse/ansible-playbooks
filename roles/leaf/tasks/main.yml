@@ -5,3 +5,9 @@
   tags:
     - leaf_linux
     - update
+
+- name: Import darwin tasks
+  ansible.builtin.import_tasks: darwin.yml
+  when: ansible_facts['system'] == "Darwin"
+  tags:
+    - leaf_darwin

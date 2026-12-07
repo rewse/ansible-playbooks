@@ -79,5 +79,53 @@ class LinuxTest(unittest.TestCase):
         self.assertEqual(find["excludes"], ARCHIVE_NAME)
 
 
+class DarwinTest(unittest.TestCase):
+    def test_darwin_is_imported_with_its_tag(self):
+        entry = task("main.yml", "Import darwin tasks")
+        self.assertEqual(entry["ansible.builtin.import_tasks"], "darwin.yml")
+        self.assertEqual(entry["when"], "ansible_facts['system'] == \"Darwin\"")
+        self.assertEqual(entry["tags"], ["leaf_darwin"])
+
+    def test_formula_comes_from_the_vendor_tap(self):
+        v = role_vars()
+        self.assertEqual(
+            (v["leaf_tap"], v["leaf_formula"]),
+            ("deepanshumishraa/tap", "deepanshumishraa/tap/leaf"),
+        )
+
+    def test_formula_is_trusted_before_install(self):
+        names = [t["name"] for t in load("darwin.yml")]
+        self.assertLess(
+            names.index("darwin | Trust formula"),
+            names.index("darwin | Install formula"),
+        )
+        trust = task("darwin.yml", "darwin | Trust formula")
+        self.assertEqual(
+            trust["ansible.builtin.command"], "brew trust --formula {{ leaf_formula }}"
+        )
+        self.assertFalse(trust["changed_when"])
+
+    def test_plugin_is_installed_through_the_homebrew_symlink(self):
+        t = task("darwin.yml", "darwin | Install Rex plugin")
+        self.assertEqual(
+            t["ansible.builtin.command"], "/opt/homebrew/bin/leaf rex install"
+        )
+        self.assertEqual(t["environment"], {"LEAF_REX": "/opt/homebrew/bin/rex"})
+        self.assertTrue(t["changed_when"])
+
+    def test_plugin_install_runs_only_without_the_block(self):
+        t = task("darwin.yml", "darwin | Install Rex plugin")
+        self.assertEqual(
+            t["when"],
+            "not __leaf_rex_config.stat.exists or '-- >>> leaf >>>' not in"
+            " (__leaf_rex_config_content.content | b64decode)",
+        )
+
+    def test_config_is_read_only_when_it_exists(self):
+        t = task("darwin.yml", "darwin | Read Rex config")
+        self.assertEqual(t["ansible.builtin.slurp"]["src"], "{{ leaf_rex_config }}")
+        self.assertEqual(t["when"], "__leaf_rex_config.stat.exists")
+
+
 if __name__ == "__main__":
     unittest.main()

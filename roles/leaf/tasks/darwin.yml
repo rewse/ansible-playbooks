@@ -1,0 +1,39 @@
+---
+- name: darwin | Add tap
+  community.general.homebrew_tap:
+    name: "{{ leaf_tap }}"
+
+- name: darwin | Trust formula
+  # No module sets Homebrew's trust flag.
+  ansible.builtin.command: brew trust --formula {{ leaf_formula }}
+  changed_when: false
+
+# The darwin role's upgrade component keeps the formula current.
+- name: darwin | Install formula
+  community.general.homebrew:
+    name: "{{ leaf_formula }}"
+    state: present
+    update_homebrew: false
+
+- name: darwin | Check Rex config
+  ansible.builtin.stat:
+    path: "{{ leaf_rex_config }}"
+  register: __leaf_rex_config
+
+- name: darwin | Read Rex config
+  ansible.builtin.slurp:
+    src: "{{ leaf_rex_config }}"
+  register: __leaf_rex_config_content
+  when: __leaf_rex_config.stat.exists
+
+# No module installs the plugin. Once init.lua holds Leaf's managed block, Leaf
+# updates the plugin itself whenever it starts, so this runs only without the
+# block. The block records the path of the leaf that ran it, so it runs through
+# Homebrew's symlink; a versioned Cellar path breaks once brew removes that
+# version.
+- name: darwin | Install Rex plugin
+  ansible.builtin.command: /opt/homebrew/bin/leaf rex install
+  environment:
+    LEAF_REX: /opt/homebrew/bin/rex
+  changed_when: true
+  when: not __leaf_rex_config.stat.exists or '-- >>> leaf >>>' not in (__leaf_rex_config_content.content | b64decode)
