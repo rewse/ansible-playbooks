@@ -2,19 +2,20 @@
 
 ## 目的
 
-[Leaf](https://github.com/DeepanshuMishraa/leaf) は、PDF や Markdown、diff、プルリクエストをターミナルで読むツールで、Rex のコマンドパレットから使えるネイティブプラグインを同梱する。Rex を使っている Mac 2台（youth、7cf34ded5d65）と、Rex Server を動かす Ubuntu 2台（fox、alfa）で使えるようにする。
+[Leaf](https://github.com/DeepanshuMishraa/leaf) は、PDF や Markdown、diff、プルリクエストをターミナルで読むツールで、Rex のコマンドパレットから使えるネイティブプラグインを同梱する。Rex を使っている Mac 2台（youth、7cf34ded5d65）と、Ubuntu 3台（fox、alfa、hotel）で使えるようにする。fox と alfa は Rex Server を動かす。hotel には Rex がないが、SSH で入ったターミナルで `leaf` を直接使う。
 
 Leaf は2つの部品からなる。
 
 - プラグイン（Lua）: Rex クライアント側で動く。Rex はリモートホストのセッションでも、パレットのアクションを手元の Mac で実行し、ペインとブロックの操作だけをホストへ送る。
 - `leaf` バイナリ: セッションのあるホストで動く。リモートセッションでドキュメントを開くと、プラグインはそのホストに新しいペインを作り、そこで `leaf` を実行する。ホストに `leaf` がなければ `cargo install leaf-reader` でビルドを始め、cargo もなければ止まる。
 
-このため、Mac には `leaf` とプラグインの両方を入れ、Ubuntu には `leaf` だけを入れる。hotel は Rex を使わないので対象外とする。
+このため、Mac には `leaf` とプラグインの両方を入れ、Ubuntu には `leaf` だけを入れる。
 
 ## ゴール
 
 - youth と 7cf34ded5d65 で、Rex のパレットから Leaf のアクションを使える。
 - fox と alfa のセッションで Leaf のアクションを使ったとき、ビルドを待たずに `leaf` が起動する。
+- hotel で `leaf` をコマンドとして使える。
 - `chezmoi apply` が Leaf のブロックを消さず、Leaf が init.lua を書き換えても `chezmoi diff` に差分が出ない。
 - playbook の2回目の実行が `changed=0` になる。
 
@@ -22,7 +23,7 @@ Leaf は2つの部品からなる。
 
 - Leaf のエージェント連携（`leaf agent setup`、`leaf skills install`、`leaf hook install`）。Claude Code や Kiro の設定を書き換えるので、必要になったら別に扱う。
 - Leaf Browser とシミュレーター。これらは Mac 上でしか動かず、追加の設定も要らない。
-- hotel への導入。
+- hotel への Rex の導入。
 
 ## 制約
 
@@ -30,7 +31,7 @@ Leaf は2つの部品からなる。
 - init.lua は `~/git/chezmoi` の `dot_config/rex/init.lua` が普通のファイルとして管理している。このままでは `chezmoi apply` がブロックを消す。
 - ブロックの `dofile(...).setup({ bin = { ... } })` には、`leaf rex install` を実行したバイナリのパス（`std::env::current_exe()`）が入る。`/opt/homebrew/bin/leaf` で実行すれば Homebrew のシンボリックリンクのパスが入り、`brew upgrade` 後もパスが変わらない。Cellar の版付きパスで実行すると、古い版が消えたときに壊れる。
 - `leaf rex install` は `rex config check` と `rex config reload` を呼ぶ。`rex` は `LEAF_REX`、`REX_BIN_DIR`、`PATH` の順で探す。
-- Linux の prebuilt バイナリは glibc 2.35 以上と ALSA（`libasound2t64`）を必要とする。fox は Ubuntu 24.04（aarch64、glibc 2.39）、alfa は Ubuntu 24.04（x86_64）で条件を満たす。
+- Linux の prebuilt バイナリは glibc 2.35 以上と ALSA（`libasound2t64`）を必要とする。fox は Ubuntu 24.04（aarch64、glibc 2.39）、alfa は Ubuntu 24.04（x86_64）、hotel は Ubuntu 24.04（aarch64、glibc 2.39）で条件を満たす。
 - Leaf は頻繁にリリースされる（v0.19.3 から v0.20.5 までの8日間で8回）。
 
 ## 方式の検討
@@ -69,9 +70,9 @@ Mac と Linux の両方で使うので、独立したロール `leaf` にする�
 
 ubuntu ロールの `hugo.yml` と restic の `linux.yml` を手本にする。`leaf` は `/usr/local/bin` にあれば、プラグインがリモートで実行する `command -v leaf` で見つかる。
 
-playbook: darwin-personal、darwin-business、home-primary、cloud-workstation に `leaf` ロールを足す。並びは層ごと、層の中ではアルファベット順の規約に従う。
+playbook: darwin-personal、darwin-business、home-primary、home-secondary、cloud-workstation に `leaf` ロールを足す。並びは層ごと、層の中ではアルファベット順の規約に従う。
 
-テスト: `tests/test_leaf.py` に、既存の `tests/test_rex.py` と同じ形の契約テストを置く。アセット名の形、Linux 側の checksum 指定、`leaf rex install` を `/opt/homebrew/bin/leaf` で実行すること、4つの playbook がロールを含むことを確かめる。
+テスト: `tests/test_leaf.py` に、既存の `tests/test_rex.py` と同じ形の契約テストを置く。アセット名の形、Linux 側の checksum 指定、`leaf rex install` を `/opt/homebrew/bin/leaf` で実行すること、5つの playbook がロールを含むことを確かめる。
 
 ### chezmoi: `dot_config/rex/modify_init.lua.tmpl`
 
@@ -88,13 +89,14 @@ playbook: darwin-personal、darwin-business、home-primary、cloud-workstation �
 ### 適用順
 
 1. chezmoi の変更を先に main に入れ、両 Mac で `chezmoi apply` する。init.lua の中身は変わらない。
-2. ansible の変更を入れ、Mac は `--tags leaf`、fox と alfa も `--tags leaf` で適用する。
+2. ansible の変更を入れ、Mac は `--tags leaf`、fox、alfa、hotel も `--tags leaf` で適用する。
 3. Mac で `chezmoi diff` が空のままであることを確かめる。
 
 ### 確認
 
 - Mac: `leaf --version`。init.lua にブロックがあり、`dofile` の bin が `/opt/homebrew/bin/leaf` であること。Rex のパレットに Leaf のアクションが出ること。Leaf でドキュメントを開いて閉じた後も `chezmoi diff` が空であること。
 - fox と alfa: `leaf --version`。Mac から fox のセッションで「Leaf: Open Document…」を開き、ビルドせずに起動すること。
+- hotel: `leaf --version`。
 - 両 playbook の2回目が `changed=0` であること。
 
 ## 実装者に任せること
