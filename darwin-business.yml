@@ -9,6 +9,9 @@
     - role: chezmoi
       tags:
         - chezmoi
+    - role: leaf
+      tags:
+        - leaf
     - role: builder_toolbox
       tags:
         - builder_toolbox

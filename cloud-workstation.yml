@@ -13,6 +13,9 @@
     - role: chezmoi
       tags:
         - chezmoi
+    - role: leaf
+      tags:
+        - leaf
     - role: postfix_client
       tags:
         - postfix_client

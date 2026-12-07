@@ -127,5 +127,23 @@ class DarwinTest(unittest.TestCase):
         self.assertEqual(t["when"], "__leaf_rex_config.stat.exists")
 
 
+class PlaybookTest(unittest.TestCase):
+    PLAYBOOKS = [
+        "cloud-workstation.yml",
+        "darwin-business.yml",
+        "darwin-personal.yml",
+        "home-primary.yml",
+        "home-secondary.yml",
+    ]
+
+    def test_leaf_follows_chezmoi_with_its_tag(self):
+        for playbook in self.PLAYBOOKS:
+            with self.subTest(playbook=playbook):
+                play = yaml.safe_load((REPO_ROOT / playbook).read_text())[0]
+                roles = [r["role"] for r in play["roles"]]
+                self.assertEqual(roles[roles.index("chezmoi") + 1], "leaf")
+                self.assertEqual(play["roles"][roles.index("leaf")]["tags"], ["leaf"])
+
+
 if __name__ == "__main__":
     unittest.main()
