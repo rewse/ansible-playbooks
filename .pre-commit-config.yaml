@@ -5,7 +5,7 @@ repos:
     hooks:
       - id: actionlint
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: a76b92851fc9eede9f9bc4073eb55202f34eb0df  # frozen: 0.39.0
+    rev: 5cd68003238a7d47422b94d96a5fa492667cc92c  # frozen: 0.40.0
     hooks:
       - id: check-dependabot
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
@@ -13,7 +13,7 @@ repos:
     hooks:
       - id: zizmor
   - repo: https://github.com/ansible/ansible-lint
-    rev: b74fb6f73d234bf92672372cb1c10768e4018d16  # frozen: v26.11.0
+    rev: b5609548ec49df35aabb89b6cb71de8f398cd195  # frozen: v26.11.1
     hooks:
       - id: ansible-lint
   - repo: https://github.com/shellcheck-py/shellcheck-py
