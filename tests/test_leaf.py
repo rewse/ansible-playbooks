@@ -105,6 +105,13 @@ class DarwinTest(unittest.TestCase):
         )
         self.assertFalse(trust["changed_when"])
 
+    def test_formula_install_skips_dry_run_before_tap_exists(self):
+        names = [t["name"] for t in load("darwin.yml")]
+        self.assertEqual(task("darwin.yml", "darwin | Add tap")["register"], "__leaf_tap")
+        t = task("darwin.yml", "darwin | Install formula")
+        self.assertEqual(t["when"], "not (ansible_check_mode and __leaf_tap is changed)")
+        self.assertLess(names.index("darwin | Add tap"), names.index("darwin | Install formula"))
+
     def test_plugin_is_installed_through_the_homebrew_symlink(self):
         t = task("darwin.yml", "darwin | Install Rex plugin")
         self.assertEqual(

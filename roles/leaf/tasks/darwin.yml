@@ -2,18 +2,21 @@
 - name: darwin | Add tap
   community.general.homebrew_tap:
     name: "{{ leaf_tap }}"
+  register: __leaf_tap
 
 - name: darwin | Trust formula
   # No module sets Homebrew's trust flag.
   ansible.builtin.command: brew trust --formula {{ leaf_formula }}
   changed_when: false
 
-# The darwin role's upgrade component keeps the formula current.
+# The darwin role's upgrade component keeps the formula current. A dry run
+# that only plans to add the tap cannot resolve the formula, so it skips this.
 - name: darwin | Install formula
   community.general.homebrew:
     name: "{{ leaf_formula }}"
     state: present
     update_homebrew: false
+  when: not (ansible_check_mode and __leaf_tap is changed)
 
 - name: darwin | Check Rex config
   ansible.builtin.stat:
