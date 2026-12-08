@@ -1,12 +1,12 @@
 ---
-- name: web | Resolve aged release
+- name: web | Import source tasks
+  ansible.builtin.import_tasks: source.yml
+
+- name: web | Resolve aged build image
   ansible.builtin.set_fact:
-    # The same release the container component resolves. days=0 is a
-    # temporary exception for the first install; remove it together with the
-    # one in container.yml.
-    __drivelens_web: >-
-      {{ lookup('aged_release', 'github-release:rewse/drivelens-build',
-                asset='drivelens-web-{version}.tar.gz', days=0) }}
+    __drivelens_node_image: >-
+      {{ lookup('aged_release', 'oci:docker.io/library/node',
+                pattern='^24\.\d+\.\d+-bookworm-slim$', platform='linux/arm64') }}
 
 - name: web | Create web directory
   ansible.builtin.file:
@@ -16,63 +16,65 @@
     group: root
     mode: "0755"
 
-- name: web | Create release directory
-  ansible.builtin.file:
-    path: "{{ drivelens_web_dir }}/{{ __drivelens_web.version }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  register: __drivelens_web_release_dir
-
-- name: web | Report skipped unpack in check mode
-  ansible.builtin.debug:
-    msg: Download and unpack skipped because the release directory is not created in check mode
-    verbosity: 0
-  when: ansible_check_mode and __drivelens_web_release_dir is changed
-
-- name: web | Download archive
-  ansible.builtin.get_url:
-    url: "{{ __drivelens_web.url }}"
-    dest: "{{ drivelens_web_dir }}/drivelens-web-{{ __drivelens_web.version }}.tar.gz"
-    checksum: "{{ __drivelens_web.checksum }}"
+- name: web | Copy build file
+  ansible.builtin.copy:
+    src: web.Dockerfile
+    dest: "{{ drivelens_data_dir }}/web.Dockerfile"
     owner: root
     group: root
     mode: "0644"
-  when: not (ansible_check_mode and __drivelens_web_release_dir is changed)
 
-- name: web | Unpack archive
-  ansible.builtin.unarchive:
-    src: "{{ drivelens_web_dir }}/drivelens-web-{{ __drivelens_web.version }}.tar.gz"
-    dest: "{{ drivelens_web_dir }}/{{ __drivelens_web.version }}"
-    remote_src: true
-    owner: root
-    group: root
-    creates: "{{ drivelens_web_dir }}/{{ __drivelens_web.version }}/index.html"
-  when: not (ansible_check_mode and __drivelens_web_release_dir is changed)
+- name: web | Check built release
+  ansible.builtin.stat:
+    path: "{{ drivelens_web_dir }}/{{ __drivelens_source.version }}/index.html"
+  register: __drivelens_web_built
+
+- name: web | Report skipped build in check mode
+  ansible.builtin.debug:
+    msg: Build skipped because the source is not checked out in check mode
+    verbosity: 0
+  when: ansible_check_mode and __drivelens_git is changed
+
+- name: web | Build web app
+  # The build exports the app's files into the release directory rather than
+  # making an image, so it runs only while that directory has no app yet.
+  community.docker.docker_image_build:
+    name: drivelens-web
+    tag: "{{ __drivelens_source.version }}"
+    path: "{{ drivelens_src_dir }}"
+    dockerfile: "{{ drivelens_data_dir }}/web.Dockerfile"
+    platform:
+      - linux/arm64
+    args:
+      NODE_IMAGE: "{{ __drivelens_node_image.ref }}"
+      NPM_CONFIG_BEFORE: "{{ supply_chain_cooldown_environment.NPM_CONFIG_BEFORE }}"
+    outputs:
+      - type: local
+        dest: "{{ drivelens_web_dir }}/{{ __drivelens_source.version }}"
+  when:
+    - not __drivelens_web_built.stat.exists
+    - not (ansible_check_mode and __drivelens_git is changed)
 
 - name: web | Point current at the release
   # Apache serves current, so replacing the link switches releases at once
   # and never leaves the document root empty.
   ansible.builtin.file:
-    src: "{{ __drivelens_web.version }}"
+    src: "{{ __drivelens_source.version }}"
     dest: "{{ drivelens_web_dir }}/current"
     state: link
     owner: root
     group: root
     force: true
-  when: not (ansible_check_mode and __drivelens_web_release_dir is changed)
+  when: not (ansible_check_mode and not __drivelens_web_built.stat.exists)
 
 - name: web | Find other releases
   ansible.builtin.find:
     paths: "{{ drivelens_web_dir }}"
-    file_type: any
+    file_type: directory
     patterns:
       - "v*"
-      - drivelens-web-*.tar.gz
     excludes:
-      - "{{ __drivelens_web.version }}"
-      - drivelens-web-{{ __drivelens_web.version }}.tar.gz
+      - "{{ __drivelens_source.version }}"
   register: __drivelens_web_other
 
 - name: web | Remove other releases
@@ -82,5 +84,5 @@
   loop: "{{ __drivelens_web_other.files }}"
   loop_control:
     label: "{{ item.path }}"
-  # Only once current points elsewhere, so the release Apache serves stays.
-  when: not (ansible_check_mode and __drivelens_web_release_dir is changed)
+  # Only once current points at the new release, so the one Apache serves stays.
+  when: not (ansible_check_mode and not __drivelens_web_built.stat.exists)

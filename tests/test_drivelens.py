@@ -186,38 +186,84 @@ class ContainerBuildTest(unittest.TestCase):
         self.assertIn("__drivelens_source.version", str(removals[0]))
 
 
-class TasksTest(unittest.TestCase):
-    def test_web_lookup_pins_the_asset(self):
-        text = task_text("web.yml")
-        self.assertIn("'github-release:rewse/drivelens-build'", text)
-        self.assertIn("asset='drivelens-web-{version}.tar.gz'", text)
-        self.assertRegex(text, r"days=0\b")
-        (download,) = [t for t in tasks("web.yml") if "ansible.builtin.get_url" in t]
+class WebBuildTest(unittest.TestCase):
+    def dockerfile_lines(self) -> list[str]:
+        return [
+            line.strip()
+            for line in (ROLE / "files" / "web.Dockerfile").read_text().splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+
+    def test_dockerfile_builds_inside_node_as_an_unprivileged_user(self):
+        lines = self.dockerfile_lines()
+        self.assertEqual(lines[0], "ARG NODE_IMAGE")
+        self.assertEqual(lines[1], "FROM ${NODE_IMAGE} AS build")
+        self.assertIn("USER node", lines)
+        self.assertLess(lines.index("USER node"), lines.index("RUN npm ci"))
+        self.assertLess(lines.index("RUN npm ci"), lines.index("RUN npm run build:web"))
         self.assertEqual(
-            download["ansible.builtin.get_url"]["checksum"],
-            "{{ __drivelens_web.checksum }}",
+            lines[-2:], ["FROM scratch", "COPY --from=build /src/app/dist-web/ /"]
         )
 
+    def test_dockerfile_passes_the_npm_cooldown(self):
+        lines = self.dockerfile_lines()
+        self.assertIn("ARG NPM_CONFIG_BEFORE", lines)
+        self.assertIn("ENV NPM_CONFIG_BEFORE=${NPM_CONFIG_BEFORE}", lines)
+        self.assertLess(
+            lines.index("ENV NPM_CONFIG_BEFORE=${NPM_CONFIG_BEFORE}"),
+            lines.index("RUN npm ci"),
+        )
+
+    def test_web_resolves_an_aged_node_image(self):
+        text = task_text("web.yml")
+        self.assertIn("'oci:docker.io/library/node'", text)
+        self.assertIn(r"pattern='^24\.\d+\.\d+-bookworm-slim$'", text)
+        self.assertIn("platform='linux/arm64'", text)
+        self.assertNotIn("days=", text)
+
+    def test_web_build_writes_the_release_directory(self):
+        (build,) = [
+            t for t in tasks("web.yml") if "community.docker.docker_image_build" in t
+        ]
+        options = build["community.docker.docker_image_build"]
+        self.assertEqual(options["path"], "{{ drivelens_src_dir }}")
+        self.assertEqual(
+            options["outputs"],
+            [
+                {
+                    "type": "local",
+                    "dest": "{{ drivelens_web_dir }}/{{ __drivelens_source.version }}",
+                }
+            ],
+        )
+        self.assertEqual(
+            options["args"]["NODE_IMAGE"], "{{ __drivelens_node_image.ref }}"
+        )
+        self.assertEqual(
+            options["args"]["NPM_CONFIG_BEFORE"],
+            "{{ supply_chain_cooldown_environment.NPM_CONFIG_BEFORE }}",
+        )
+        # Built only when the release directory has no app yet.
+        self.assertIn("__drivelens_web_built.stat.exists", str(build["when"]))
+
+
+class TasksTest(unittest.TestCase):
     def test_web_switches_by_symlink(self):
         loaded = tasks("web.yml")
         names = [t["name"] for t in loaded]
-        (unpack,) = [t for t in loaded if "ansible.builtin.unarchive" in t]
+        (build,) = [t for t in loaded if "community.docker.docker_image_build" in t]
         (link,) = [
             t
             for t in loaded
             if t.get("ansible.builtin.file", {}).get("state") == "link"
         ]
-        self.assertLess(names.index(unpack["name"]), names.index(link["name"]))
-        self.assertEqual(
-            unpack["ansible.builtin.unarchive"]["creates"],
-            "{{ drivelens_web_dir }}/{{ __drivelens_web.version }}/index.html",
-        )
+        self.assertLess(names.index(build["name"]), names.index(link["name"]))
         self.assertEqual(
             link["ansible.builtin.file"]["dest"], "{{ drivelens_web_dir }}/current"
         )
         # Relative, so the link stays valid if the data directory moves.
         self.assertEqual(
-            link["ansible.builtin.file"]["src"], "{{ __drivelens_web.version }}"
+            link["ansible.builtin.file"]["src"], "{{ __drivelens_source.version }}"
         )
 
     def test_web_removes_other_versions(self):
