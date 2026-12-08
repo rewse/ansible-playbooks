@@ -12,6 +12,7 @@
   ansible.builtin.command: toolbox install {{ item }}
   changed_when: false
   loop:
+    - agentspaces
     - aim
     - axe
     - brazilcli
