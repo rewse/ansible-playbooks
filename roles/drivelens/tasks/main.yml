@@ -9,3 +9,9 @@
   tags:
     - drivelens_container
     - update
+
+- name: Import web tasks
+  ansible.builtin.import_tasks: web.yml
+  tags:
+    - drivelens_web
+    - update

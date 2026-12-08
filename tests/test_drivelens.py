@@ -120,6 +120,63 @@ class TasksTest(unittest.TestCase):
         self.assertIn("'oci:ghcr.io/rewse/drivelens-api'", text)
         self.assertRegex(text, r"days=0\b")
 
+    def test_container_follows_the_release_version(self):
+        # The release is published only after its image, so pinning the image
+        # to the release keeps the API and the web app on one tag.
+        text = task_text("container.yml")
+        self.assertIn("'github-release:rewse/drivelens-build'", text)
+        self.assertIn("__drivelens_release.version | regex_escape", text)
+
+    def test_web_lookup_pins_the_asset(self):
+        text = task_text("web.yml")
+        self.assertIn("'github-release:rewse/drivelens-build'", text)
+        self.assertIn("asset='drivelens-web-{version}.tar.gz'", text)
+        self.assertRegex(text, r"days=0\b")
+        (download,) = [t for t in tasks("web.yml") if "ansible.builtin.get_url" in t]
+        self.assertEqual(
+            download["ansible.builtin.get_url"]["checksum"],
+            "{{ __drivelens_web.checksum }}",
+        )
+
+    def test_web_switches_by_symlink(self):
+        loaded = tasks("web.yml")
+        names = [t["name"] for t in loaded]
+        (unpack,) = [t for t in loaded if "ansible.builtin.unarchive" in t]
+        (link,) = [
+            t
+            for t in loaded
+            if t.get("ansible.builtin.file", {}).get("state") == "link"
+        ]
+        self.assertLess(names.index(unpack["name"]), names.index(link["name"]))
+        self.assertEqual(
+            unpack["ansible.builtin.unarchive"]["creates"],
+            "{{ drivelens_web_dir }}/{{ __drivelens_web.version }}/index.html",
+        )
+        self.assertEqual(
+            link["ansible.builtin.file"]["dest"], "{{ drivelens_web_dir }}/current"
+        )
+        # Relative, so the link stays valid if the data directory moves.
+        self.assertEqual(
+            link["ansible.builtin.file"]["src"], "{{ __drivelens_web.version }}"
+        )
+
+    def test_web_removes_other_versions(self):
+        loaded = tasks("web.yml")
+        names = [t["name"] for t in loaded]
+        (link,) = [
+            t
+            for t in loaded
+            if t.get("ansible.builtin.file", {}).get("state") == "link"
+        ]
+        removals = [
+            t
+            for t in loaded
+            if t.get("ansible.builtin.file", {}).get("state") == "absent"
+        ]
+        self.assertTrue(removals)
+        for removal in removals:
+            self.assertGreater(names.index(removal["name"]), names.index(link["name"]))
+
     def test_main_imports_components_with_tags(self):
         imports = [
             (task["ansible.builtin.import_tasks"], task["tags"])
@@ -130,6 +187,7 @@ class TasksTest(unittest.TestCase):
             [
                 ("config.yml", ["drivelens_config"]),
                 ("container.yml", ["drivelens_container", "update"]),
+                ("web.yml", ["drivelens_web", "update"]),
             ],
         )
 

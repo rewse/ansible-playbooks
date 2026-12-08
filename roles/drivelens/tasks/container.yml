@@ -1,12 +1,22 @@
 ---
-- name: container | Resolve aged image
+- name: container | Resolve aged release
   ansible.builtin.set_fact:
     # rewse/drivelens-build rebuilds upstream releases unchanged, so it is a
     # third-party source. days=0 is a temporary exception for the first
     # install, whose builds are all younger than the cooldown; remove it once
-    # the deployment is verified.
+    # the deployment is verified. The release is published only after its
+    # image, so the image is pinned to the release's version, which the web
+    # component resolves too.
+    __drivelens_release: >-
+      {{ lookup('aged_release', 'github-release:rewse/drivelens-build', days=0) }}
+
+- name: container | Resolve image
+  ansible.builtin.set_fact:
+    # days=0 for the same temporary reason as the release above.
     __drivelens_image: >-
-      {{ lookup('aged_release', 'oci:ghcr.io/rewse/drivelens-api', days=0, platform='linux/arm64') }}
+      {{ lookup('aged_release', 'oci:ghcr.io/rewse/drivelens-api',
+                pattern='^' ~ (__drivelens_release.version | regex_escape) ~ '$',
+                days=0, platform='linux/arm64') }}
 
 - name: container | Create compose directory
   ansible.builtin.file:

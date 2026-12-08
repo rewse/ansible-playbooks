@@ -4,6 +4,10 @@
 # the CA bundle, and the web app.
 drivelens_data_dir: /srv/drivelens
 
+# One directory per release of the web app, and current, the link Apache
+# serves.
+drivelens_web_dir: "{{ drivelens_data_dir }}/web"
+
 drivelens_hostname: drivelens.rewse.jp
 
 # Published on the loopback address only, so nothing off the host reaches it
