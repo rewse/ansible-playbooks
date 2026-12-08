@@ -4,30 +4,32 @@
 
 **Goal:** 上流 DriveLens を自前ビルドし、fox の `https://drivelens.rewse.jp` から外出先のスマホで使えるようにする。
 
-**Architecture:** 新しい公開リポジトリ `rewse/drivelens-build` の GitHub Actions が上流タグから API イメージ（arm64）と Web アプリの tarball を作る。fox の新ロール `drivelens` が両方を `aged_release` で解決し、API はコンテナで、Web アプリは Apache が同じオリジンで配る。入口は CloudFront + WAF、守りは DriveLens の端末トークン、fail2ban、CSP。
+**Architecture:** 新ロール `drivelens` が `aged_release` の `github-tag:` で上流のタグを cooldown 付きで解決して `/usr/local/src/drivelens` にチェックアウトし、API は上流の Dockerfile で、Web アプリは Node コンテナの中で fox 上でビルドする。API はコンテナで、Web アプリは Apache が同じオリジンで配る。入口は CloudFront + WAF、守りは DriveLens の端末トークン、fail2ban、CSP。
 
-**Tech Stack:** Ansible（community.docker）、Docker Compose、Apache 2.4、fail2ban、GitHub Actions、PostgreSQL（Aurora）、pytest + jinja2。
+**Tech Stack:** Ansible（community.docker の docker_image_build と docker_compose_v2）、Docker Buildx、Docker Compose、Apache 2.4、fail2ban、PostgreSQL（Aurora）、pytest + jinja2。
+
+> **改訂（2026-12-09）:** ビルドを GitHub Actions（`rewse/drivelens-build`）から fox に移した。Task 2、Task 4、Task 9 は廃止し、Task 3 の container 部分は Task 10 で置き換える。新しい作業は Task 10〜13。実行順は 1, 3, 5, 6（済み）→ 10, 11, 12 → 7 → 8 → 13。
 
 **Spec:** `docs/superpowers/specs/2026-12-08-drivelens-design.md`
 
 ## Global Constraints
 
 - ホスト名は `drivelens.rewse.jp`、ロール名とCompose プロジェクト名は `drivelens`、データは `/srv/drivelens`、Compose は `/etc/compose/drivelens/compose.yaml`。
-- イメージは `ghcr.io/rewse/drivelens-api:<上流タグ>`、Web アプリのアセットは `rewse/drivelens-build` のリリース `<上流タグ>` の `drivelens-web-<上流タグ>.tar.gz`。API と Web アプリは同じタグを使う。
-- 段階 1 では `container` と `web` の `aged_release` に `days=0` を付け、一時的な例外である旨をコメントに書く。段階 2（Task 9）で外す。
+- 上流は `aged_release` の `github-tag:zzflsxygod/drivelens`（`branch='main'`、`days` は指定しない）で解決し、`/usr/local/src/drivelens` にそのコミットをチェックアウトする。API と Web アプリは同じタグから作る。
+- API のイメージはローカルの `drivelens-api:<上流タグ>`。Web アプリは `/srv/drivelens/web/<上流タグ>/` に書き出し、`/srv/drivelens/web/current` をそこへのリンクにする。
+- Web アプリのビルドに使う Node イメージは `aged_release` の `oci:docker.io/library/node`（`pattern='^24\.\d+\.\d+-bookworm-slim$'`、`platform='linux/arm64'`）。上流のコードと npm のスクリプトはビルドコンテナの中だけで動く。
 - 環境変数: `DATABASE_URL`（ユーザー `drivelens`、`sslmode=verify-full`、`sslrootcert` は RDS の CA バンドル）、`API_TOKEN`、`DRIVELENS_CORS_ORIGINS=https://drivelens.rewse.jp`、`DRIVELENS_OWNER_KEY_MODE=pair-only`、`DRIVELENS_TRUST_PROXY_HEADERS=true`、`DRIVELENS_VAPID_SUBJECT=mailto:{{ admin_email }}`、`RUST_LOG=info`。
 - CSP: `default-src 'self'; connect-src 'self' https://tiles.openfreemap.org https://tile.openstreetmap.org; img-src 'self' data: blob: https://tiles.openfreemap.org https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'`。
 - DB ロール `drivelens` が SELECT できるのは `addresses`、`cars`、`charges`、`charging_processes`、`drives`、`geofences`、`positions`、`states`、`updates` だけ。
 - 1Password 項目: `PostgreSQL - drivelens`（username、password）、`DriveLens`（API トークン）。どちらもユーザーに作ってもらい、項目 ID を受け取る。
-- `rewse/drivelens-build` の作成と設定は github-config スキルに従う。README の言語はユーザーに確認済みのものを使う。
 - 外部への書き込み（リポジトリ作成、push、PR、デプロイ、DNS、UniFi、本番 apply）は、その直前にユーザーに言葉で確認する。
 
 ## Review Focus
 
-- 上流が `v1.8.0-rc1` のようなプレリリースや、`main` に含まれないコミットにタグを打つ: ビルドされない（Task 2 のタグ選択テスト）。
+- 上流が `v1.8.0-rc1` のようなプレリリースや、`main` に含まれないコミットにタグを打つ、または cooldown 中にタグを付け替える: 選ばれない（`aged_release` の既存テストが担保し、Task 10 は `github-tag:` と `branch='main'` を使うことをテストする）。
 - クライアントが `CF-Connecting-IP`、`X-Real-IP`、`X-Forwarded-For` を偽装する: API と fail2ban は CloudFront が見た送信元で数える（Task 5 のヘッダーテスト、Task 6 のフィルターテスト）。
 - `/api/` 以外の存在しないパス（`/drives/123` などの SPA ルート）を直接開く: `index.html` が返る。`/api/` の存在しないパスは API の 404 のまま（Task 5）。
-- Web アプリの新しい版への切り替え: 2回目の実行が `changed=0`、古い版のディレクトリは残らず、切り替え中も Apache の DocumentRoot が空にならない（Task 4）。
+- 新しいタグへの切り替え: 2回目の実行が `changed=0`（イメージと Web アプリのビルドは、そのタグの成果物がすでにあれば走らない）、古い版のディレクトリとイメージは残らず、切り替え中も Apache の DocumentRoot が空にならない（Task 10、Task 11、Task 8 の2回目の実行）。
 - `Origin: https://drivelens-app.oharuru.com` からの preflight: `Access-Control-Allow-Origin` が返らない（Task 8 の確認）。
 
 ---
@@ -42,7 +44,9 @@
 - [ ] **Step 3:** `uvx --with pre-commit-uv==4.3.0 pre-commit@4.6.2 run --all-files --show-diff-on-failure` が通ることを確かめる。
 - [ ] **Step 4:** コミット: `docs(agents): treat unmodified rebuilds of third-party source as third-party`
 
-### Task 2: ビルド用リポジトリ `rewse/drivelens-build`
+### Task 2: ビルド用リポジトリ `rewse/drivelens-build`（廃止、実行しない）
+
+> 廃止: ビルドを fox に移したので実行しない。作ったリポジトリと Pullfrog 設定は Task 13 で片付ける。
 
 **Files（`~/git/drivelens-build` に新規作成）:**
 - Create: `README.md`、`.github/workflows/build.yml`、`.github/workflows/{gitleaks,lint,pullfrog,trufflehog}.yml`、`.github/dependabot.yml`、`.pre-commit-config.yaml`、`scripts/select-tag.sh`、`tests/select-tag.bats` もしくは `tests/test_select_tag.sh`（形式は実装者が選ぶ）
@@ -82,7 +86,9 @@
 - [ ] **Step 4:** テストが通ることを確かめる。
 - [ ] **Step 5:** コミット: `feat(drivelens): add API container`
 
-### Task 4: `web` コンポーネント
+### Task 4: `web` コンポーネント（廃止、実行しない）
+
+> 廃止: リリースアセットの取得をやめ、Task 11 の fox 上のビルドに置き換える。
 
 **Files:**
 - Create: `roles/drivelens/tasks/web.yml`
@@ -153,17 +159,19 @@
 
 ### Task 8: fox への導入と公開
 
-- [ ] **Step 1:** `git fetch` 後、`ansible-playbook home-primary.yml --tags drivelens --check --diff` が失敗なく終わることを確かめる。
-- [ ] **Step 2:** ユーザーに確認してから `--tags drivelens` で適用する。止められたらコマンドをユーザーに渡す。2回目が `changed=0` になることを確かめる。
+- [ ] **Step 1:** `git fetch` 後、`OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES direnv exec . ansible-playbook home-primary.yml --tags drivelens --check --diff` が失敗なく終わることを確かめる。初回はチェックアウトが無いのでビルドは飛ばされ、その旨の debug が出る。
+- [ ] **Step 2:** ユーザーに確認してから `--tags drivelens` で適用する。止められたらコマンドをユーザーに渡す。ビルドにかかった時間を記録し、2回目が `changed=0` になることを確かめる。導入される版（2026-12-09 時点で v1.5.0）の API ログに、DB の権限エラーが無いことを確かめる。
 - [ ] **Step 3:** fox 上で `curl -s https://drivelens.rewse.jp/health --resolve drivelens.rewse.jp:443:127.0.0.1` が答え、トークンなしの `/api/summary` が 401、`fail2ban-client status drivelens` が jail を示すことを確かめる。
 - [ ] **Step 4:** UniFi に `drivelens.rewse.jp` → `fox.rewse.jp` の CNAME ポリシー（`ttlSeconds: 0`）を足す。手順はメモリ `rewse-jp-hostname-routing` と AGENTS.md の UniFi の節に従う。`dig @192.168.0.1 drivelens.rewse.jp` で確かめる。
 - [ ] **Step 5:** `~/git/cloudfront-waf` で `drivelens` を名前の一覧すべて（`Aliases`、`SUBDOMAINS`、2つのテスト、README と docs/setup.md の一覧と数）に足す。例はコミット `72b9c81`。テストを通し、ブランチと PR で進め、ユーザーに確認してから `AWS_PROFILE=cloudfront-waf-deploy scripts/deploy.sh` と `scripts/switch-dns.sh cloudfront` を実行する。
 - [ ] **Step 6:** `~/git/security-findings` に `drivelens.rewse.jp` の pentest を足す（メモリ `rewse-jp-hostname-routing` の pentest の項目に列挙された全箇所）。ブランチと PR で進め、ユーザーに確認してからデプロイし、ドメインを検証し、`continuum-github setup pr-review` を再実行する。
 - [ ] **Step 7:** CloudFront 経由で確かめる: `curl --resolve drivelens.rewse.jp:443:<edge IP>` で `/health` が答え、偽 `CF-Connecting-IP` を付けた失敗が Apache ログと fail2ban で実アドレスとして数えられ、`Origin: https://drivelens-app.oharuru.com` の preflight に `Access-Control-Allow-Origin` が返らない。
 - [ ] **Step 8:** ユーザーにスマホの 5G で確かめてもらう: `https://drivelens.rewse.jp` を開き、サーバーアドレス `https://drivelens.rewse.jp` と `DriveLens` 項目のトークンで端末を登録し、ホーム、走行、充電、地図が表示される。通知を有効にし、走行後に Push が届く。開発者ツール（Mac の Safari でスマホを検査、または Mac のブラウザ）で、fox と地図タイル以外への通信と CSP 違反が無いことを確かめる。
-- [ ] **Step 9:** ansible-playbooks のブランチを push して PR を作る（push と PR 作成は別のコマンドで、直前にユーザーに確認）。spec と plan はまだアーカイブしない。
+- [ ] **Step 9:** Task 13 へ進む。
 
-### Task 9: 段階 2（cooldown への切り替え）
+### Task 9: 段階 2（cooldown への切り替え）（廃止、実行しない）
+
+> 廃止: 最初から cooldown を守り、上流の取り下げも `github-tag:` の解決で扱うので不要。spec と plan のアーカイブと main への取り込みは Task 13 で行う。
 
 ビルド用リポジトリで v1.7.0 を公開してから `supply_chain_cooldown_days`（4日）が過ぎた後に行う。それより前に切り替えると、`aged_release` が何も返さず apply が失敗する。
 
@@ -177,3 +185,181 @@
 - [ ] **Step 4:** drivelens-build の変更を PR で入れ、手動実行で取り下げ確認が何も消さずに終わることを確かめる。
 - [ ] **Step 5:** `--tags drivelens --check --diff` と適用で、同じ `tag@digest` に解決され `changed=0` になることを確かめる。
 - [ ] **Step 6:** spec と plan を `docs/superpowers/archive/` へ移し、このコミットで ansible-playbooks の変更を main に入れる（PR、squash、タイトルは `feat(drivelens): self-host DriveLens`）。
+
+### Task 10: ソースの取得と API イメージのビルド
+
+**Files:**
+- Create: `roles/drivelens/tasks/source.yml`
+- Modify: `roles/drivelens/tasks/container.yml`（全面）、`roles/drivelens/templates/compose.yaml.j2`（`image`）、`roles/drivelens/vars/main.yml`（`drivelens_src_dir` を足す）
+- Modify: `tests/test_drivelens.py`
+
+**Interfaces:**
+- Produces: `source.yml`（`container.yml` と `web.yml` が先頭で `ansible.builtin.import_tasks: source.yml` する）。fact `__drivelens_source`（`.version` がタグ、`.commit` がコミット SHA）。register `__drivelens_git`（`ansible.builtin.git` の結果）。変数 `drivelens_src_dir: /usr/local/src/drivelens`。ローカルイメージ `drivelens-api:{{ __drivelens_source.version }}`。
+- Consumes: Task 3 の `drivelens_data_dir`。
+
+- [ ] **Step 1: テストを書き換える。** `test_container_lookup_is_temporarily_uncooled` と `test_container_follows_the_release_version` を消し、次を足す。
+
+```python
+class SourceTest(unittest.TestCase):
+    def test_source_resolves_the_upstream_tag_with_the_cooldown(self):
+        text = task_text("source.yml")
+        self.assertIn("'github-tag:zzflsxygod/drivelens'", text)
+        self.assertIn("branch='main'", text)
+        self.assertNotIn("days=", text)
+
+    def test_source_checks_out_the_resolved_commit(self):
+        (checkout,) = [t for t in tasks("source.yml") if "ansible.builtin.git" in t]
+        self.assertEqual(
+            checkout["ansible.builtin.git"],
+            {
+                "repo": "https://github.com/zzflsxygod/drivelens.git",
+                "dest": "{{ drivelens_src_dir }}",
+                "version": "{{ __drivelens_source.commit }}",
+                "force": True,
+            },
+        )
+        self.assertEqual(checkout["register"], "__drivelens_git")
+
+    def test_builders_import_the_source_first(self):
+        for name in ("container.yml", "web.yml"):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    tasks(name)[0].get("ansible.builtin.import_tasks"), "source.yml"
+                )
+
+    def test_role_uses_no_prebuilt_artifacts(self):
+        for path in ROLE.rglob("*"):
+            if path.is_file():
+                with self.subTest(path=str(path.relative_to(ROLE))):
+                    text = path.read_text()
+                    self.assertNotIn("drivelens-build", text)
+                    self.assertNotIn("ghcr.io", text)
+
+
+class ContainerBuildTest(unittest.TestCase):
+    def test_container_builds_the_api_image_from_the_checkout(self):
+        (build,) = [
+            t for t in tasks("container.yml") if "community.docker.docker_image_build" in t
+        ]
+        options = build["community.docker.docker_image_build"]
+        self.assertEqual(options["name"], "drivelens-api")
+        self.assertEqual(options["tag"], "{{ __drivelens_source.version }}")
+        self.assertEqual(options["path"], "{{ drivelens_src_dir }}/api")
+        self.assertEqual(options["dockerfile"], "Dockerfile")
+        self.assertEqual(options["platform"], ["linux/arm64"])
+        # An image under this tag is reused, so a second run builds nothing.
+        self.assertEqual(options.get("rebuild", "never"), "never")
+
+    def test_container_removes_images_of_other_tags(self):
+        removals = [
+            t
+            for t in tasks("container.yml")
+            if t.get("community.docker.docker_image", {}).get("state") == "absent"
+        ]
+        self.assertEqual(len(removals), 1)
+        self.assertIn("__drivelens_source.version", str(removals[0]))
+```
+
+`VARS` の `__drivelens_image` を `__drivelens_source: {"version": "v1.7.0", "commit": "abc"}` に替え、`ComposeTest.test_compose_hardens_the_container` が期待するイメージを `"drivelens-api:v1.7.0"` にする。
+
+- [ ] **Step 2: 失敗を確かめる。** Run: `uv run --with pytest --with ansible-core pytest tests/test_drivelens.py -q`。Expected: `SourceTest` は `source.yml` が無くて FileNotFoundError、`ContainerBuildTest` は該当タスクが無くて ValueError、`test_role_uses_no_prebuilt_artifacts` は `container.yml` と `web.yml` の `drivelens-build` で FAIL、`ComposeTest` はイメージ名の違いで FAIL。
+- [ ] **Step 3: 実装する。** `source.yml` は `source | Resolve aged tag`（`set_fact`）と `source | Check out repository`（テストどおりの `ansible.builtin.git`）。`container.yml` は `import_tasks: source.yml`、compose ディレクトリ、`container | Build image`（check mode でチェックアウトが無いときは飛ばして debug で理由を出す。ベースイメージがタグ参照で `aged_release` の外になることをコメントに書く）、compose ファイル、起動（`pull: never`）、`container | List images`（`docker image ls drivelens-api --format '{{.Tag}}'`、モジュールが無い理由をコメント、`changed_when: false`）、`container | Remove other images`（`community.docker.docker_image`、`state: absent`、今のタグ以外をループ）。イメージのタグが変わるとコンテナは compose で作り直されるので、ビルドにハンドラーは付けない。
+- [ ] **Step 4: 通ることを確かめる。** Run: `uv run --with pytest --with ansible-core pytest tests/test_drivelens.py -q`。Expected: `web.yml` を見る2つの subTest（`test_builders_import_the_source_first` と `test_role_uses_no_prebuilt_artifacts` の `tasks/web.yml`）だけ FAIL し、ほかは PASS。この2つは Task 11 で通る。
+- [ ] **Step 5: コミット。** `git commit -m "feat(drivelens): build the API image from upstream tags"`
+
+### Task 11: Web アプリのビルド
+
+**Files:**
+- Create: `roles/drivelens/files/web.Dockerfile`
+- Modify: `roles/drivelens/tasks/web.yml`（全面）
+- Modify: `tests/test_drivelens.py`
+
+**Interfaces:**
+- Consumes: Task 10 の `source.yml`、`__drivelens_source`、`drivelens_src_dir`。Task 3 の `drivelens_web_dir`。site の `supply_chain_cooldown_environment`。
+- Produces: `/srv/drivelens/web/<tag>/index.html` ほか `dist-web/` の中身、`/srv/drivelens/web/current`（Task 5 の DocumentRoot）。
+
+- [ ] **Step 1: テストを書き換える。** `test_web_lookup_pins_the_asset` を消し、`test_web_switches_by_symlink` から `unarchive` の検査を消してリンクの検査（`state: link`、`dest`、相対の `src`）だけ残す。次を足す。
+
+```python
+class WebBuildTest(unittest.TestCase):
+    def dockerfile_lines(self) -> list[str]:
+        return [
+            line.strip()
+            for line in (ROLE / "files" / "web.Dockerfile").read_text().splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+
+    def test_dockerfile_builds_inside_node_as_an_unprivileged_user(self):
+        lines = self.dockerfile_lines()
+        self.assertEqual(lines[0], "ARG NODE_IMAGE")
+        self.assertEqual(lines[1], "FROM ${NODE_IMAGE} AS build")
+        self.assertIn("USER node", lines)
+        self.assertLess(lines.index("USER node"), lines.index("RUN npm ci"))
+        self.assertLess(lines.index("RUN npm ci"), lines.index("RUN npm run build:web"))
+        self.assertEqual(
+            lines[-2:], ["FROM scratch", "COPY --from=build /src/app/dist-web/ /"]
+        )
+
+    def test_dockerfile_passes_the_npm_cooldown(self):
+        lines = self.dockerfile_lines()
+        self.assertIn("ARG NPM_CONFIG_BEFORE", lines)
+        self.assertIn("ENV NPM_CONFIG_BEFORE=${NPM_CONFIG_BEFORE}", lines)
+        self.assertLess(
+            lines.index("ENV NPM_CONFIG_BEFORE=${NPM_CONFIG_BEFORE}"),
+            lines.index("RUN npm ci"),
+        )
+
+    def test_web_resolves_an_aged_node_image(self):
+        text = task_text("web.yml")
+        self.assertIn("'oci:docker.io/library/node'", text)
+        self.assertIn(r"pattern='^24\.\d+\.\d+-bookworm-slim$'", text)
+        self.assertIn("platform='linux/arm64'", text)
+        self.assertNotIn("days=", text)
+
+    def test_web_build_writes_the_release_directory(self):
+        (build,) = [
+            t for t in tasks("web.yml") if "community.docker.docker_image_build" in t
+        ]
+        options = build["community.docker.docker_image_build"]
+        self.assertEqual(options["path"], "{{ drivelens_src_dir }}")
+        self.assertEqual(
+            options["outputs"],
+            [
+                {
+                    "type": "local",
+                    "dest": "{{ drivelens_web_dir }}/{{ __drivelens_source.version }}",
+                }
+            ],
+        )
+        self.assertEqual(
+            options["args"]["NODE_IMAGE"], "{{ __drivelens_node_image.ref }}"
+        )
+        self.assertEqual(
+            options["args"]["NPM_CONFIG_BEFORE"],
+            "{{ supply_chain_cooldown_environment.NPM_CONFIG_BEFORE }}",
+        )
+        # Built only when the release directory has no app yet.
+        self.assertIn("__drivelens_web_built.stat.exists", str(build["when"]))
+```
+
+- [ ] **Step 2: 失敗を確かめる。** Run: `uv run --with pytest --with ansible-core pytest tests/test_drivelens.py -q`。Expected: `WebBuildTest` の Dockerfile 2件は FileNotFoundError、ほかの2件は文字列が無いか該当タスクが無くて FAIL / ValueError。
+- [ ] **Step 3: 実装する。** `web.Dockerfile` はテストの順で、`COPY --chown=node:node app/ /src/app/` と `WORKDIR /src/app` を足す。`web.yml` は `import_tasks: source.yml`、Node イメージの解決（`__drivelens_node_image`）、web ディレクトリ、Dockerfile を `{{ drivelens_data_dir }}/web.Dockerfile` へコピー、`web | Check built release`（`stat` で `{{ drivelens_web_dir }}/{{ __drivelens_source.version }}/index.html`、register `__drivelens_web_built`）、`web | Build web app`（`dockerfile` はコピー先の絶対パス、`name: drivelens-web`、`tag` はタグ、`when` は `not __drivelens_web_built.stat.exists` と、check mode でチェックアウトが無いときに飛ばす条件）、リンク、古いタグのディレクトリの削除（今の find と file absent を流用。アーカイブのパターンは消す）。
+- [ ] **Step 4: 通ることを確かめる。** Run: `uv run --with pytest --with ansible-core pytest tests/test_drivelens.py -q`。Expected: 全部 PASS（Task 10 で残った `web.yml` の subTest も通る）。
+- [ ] **Step 5: 全体の確認。** Run: `uv run --with pytest --with ansible-core pytest tests -q` と `uvx --with pre-commit-uv==4.3.0 pre-commit@4.6.2 run --all-files --show-diff-on-failure`。Expected: どちらも失敗なし。
+- [ ] **Step 6: コミット。** `git commit -m "feat(drivelens): build the web app from upstream tags"`
+
+### Task 12: AGENTS.md の例の削除
+
+**Files:**
+- Modify: `AGENTS.md`
+
+- [ ] **Step 1:** Task 1 で足した Update Policy の一文から「, such as `rewse/drivelens-build`,」を消す。規則自体は残す。
+- [ ] **Step 2:** Run: `rg -n 'drivelens-build' AGENTS.md`。Expected: 出力なし。pre-commit も通す。
+- [ ] **Step 3:** コミット: `docs(agents): drop the retired rebuild example`
+
+### Task 13: 片付けと main への取り込み
+
+- [ ] **Step 1:** ユーザーに言葉で確認してから、`ghcr.io/rewse/drivelens-api` パッケージ（`gh api -X DELETE /user/packages/container/drivelens-api`）と、リポジトリ `rewse/drivelens-build`（`gh repo delete rewse/drivelens-build --yes`）を削除する。`delete_repo` や `delete:packages` のスコープが無ければ `gh auth refresh -s delete_repo,delete:packages` をユーザーに頼む。`~/git/drivelens-build` の手元のクローンを消すかもユーザーに聞く。
+- [ ] **Step 2:** `~/git/actions` で `git revert --no-edit 62826c2` し、ユーザーの確認後に main へ push する。Expected: `pullfrog/configure.sh` の一覧から `drivelens-build` が消え、`pullfrog/pre-push/drivelens-build.sh` が無くなる。
+- [ ] **Step 3:** spec と plan を `docs/superpowers/archive/specs/` と `docs/superpowers/archive/plans/` へ `git mv` するコミットを作る。
+- [ ] **Step 4:** ansible-playbooks のブランチを push して PR を作る（push と PR 作成は別のコマンドで、直前にユーザーに確認）。タイトルは `feat(drivelens): self-host DriveLens`。マージはユーザーの指示を待つ。
