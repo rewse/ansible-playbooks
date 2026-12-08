@@ -106,6 +106,12 @@ class AptTest(unittest.TestCase):
         self.assertEqual(roles[roles.index("nvr") + 1], "rex")
         self.assertEqual(play["roles"][roles.index("rex")]["tags"], ["rex"])
 
+    def test_role_runs_on_hotel_with_its_tag(self):
+        play = yaml.safe_load((REPO_ROOT / "home-secondary.yml").read_text())[0]
+        roles = [r["role"] for r in play["roles"]]
+        self.assertEqual(roles[roles.index("network_failover") + 1], "rex")
+        self.assertEqual(play["roles"][roles.index("rex")]["tags"], ["rex"])
+
 
 class ServerTest(unittest.TestCase):
     RUNTIME_DIR = "/run/user/{{ ansible_facts['getent_passwd'][admin_user][1] }}"

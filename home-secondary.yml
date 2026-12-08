@@ -13,6 +13,9 @@
     - role: chezmoi
       tags:
         - chezmoi
+    - role: leaf
+      tags:
+        - leaf
     - role: postfix_client
       tags:
         - postfix_client
@@ -37,3 +40,6 @@
     - role: network_failover
       tags:
         - network_failover
+    - role: rex
+      tags:
+        - rex

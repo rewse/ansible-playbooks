@@ -1,0 +1,47 @@
+---
+# Leaf publishes prebuilt Linux binaries on its GitHub releases and has no apt
+# repository; its install script downloads the same archives. The prebuilt
+# binary links against ALSA.
+- name: linux | Install ALSA library
+  ansible.builtin.apt:
+    name: libasound2t64
+
+- name: linux | Resolve aged release
+  ansible.builtin.set_fact:
+    __leaf_release: >-
+      {{ lookup('aged_release', 'github-release:DeepanshuMishraa/leaf', asset='leaf-' ~ ansible_facts['architecture'] ~ '-unknown-linux-gnu.tar.gz') }}
+
+- name: linux | Download archive
+  ansible.builtin.get_url:
+    url: "{{ __leaf_release.url }}"
+    dest: /usr/local/src/leaf-{{ __leaf_release.version }}-{{ ansible_facts['architecture'] }}-unknown-linux-gnu.tar.gz
+    mode: "0644"
+    checksum: "{{ __leaf_release.checksum }}"
+
+- name: linux | Extract binary
+  ansible.builtin.unarchive:
+    src: /usr/local/src/leaf-{{ __leaf_release.version }}-{{ ansible_facts['architecture'] }}-unknown-linux-gnu.tar.gz
+    dest: /usr/local/bin
+    remote_src: true
+    include:
+      - leaf
+    owner: root
+    group: root
+    mode: "0755"
+  # The archive does not exist yet in check mode.
+  when: not ansible_check_mode
+
+- name: linux | Find older archives
+  ansible.builtin.find:
+    paths: /usr/local/src
+    patterns: leaf-*-unknown-linux-gnu.tar.gz
+    excludes: leaf-{{ __leaf_release.version }}-{{ ansible_facts['architecture'] }}-unknown-linux-gnu.tar.gz
+  register: __leaf_old_archives
+
+- name: linux | Remove older archives
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ __leaf_old_archives.files }}"
+  loop_control:
+    label: "{{ item.path }}"

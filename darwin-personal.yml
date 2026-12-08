@@ -9,6 +9,9 @@
     - role: chezmoi
       tags:
         - chezmoi
+    - role: leaf
+      tags:
+        - leaf
     - role: nix
       tags:
         - nix
