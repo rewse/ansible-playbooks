@@ -10,7 +10,8 @@
 
 - 外出先のスマホから `https://drivelens.rewse.jp` を開き、DriveLens の全機能（走行、充電、旅程、月次レポート、バッテリー、通知）を使える。
 - ブラウザで動く DriveLens のコードが裏で行う通信（fetch、XHR、WebSocket、beacon、画像）は、fox と地図タイルのホストにしか届かない。ページ移動（`location.href`、`window.open`）による送信は CSP で止められないので受け入れる。この送信は画面がアプリの外へ移るので、目に見える形でしか起きない。
-- 動作確認の後は、上流の新しいリリースが `supply_chain_cooldown_days` を過ぎてから fox に入る。
+- 上流の新しいリリースは、上流での公開から `supply_chain_cooldown_days` を過ぎてから fox に入る。待っている間に上流がタグを取り下げたり付け替えたりしたら、そのリリースは入らない。
+- 上流のコードは、fox のホスト上ではなくコンテナのビルドの中だけで動く。
 - drivelens-api は TeslaMate のテーブルのうち使うものしか読めず、TeslaMate のデータを書き換えられない。
 - playbook の2回目の実行が `changed=0` になる。
 
@@ -28,7 +29,8 @@
 
 ## 制約
 
-- fox は Raspberry Pi（aarch64、4コア、8 GB）で、Home Assistant や Frigate も動いている。Rust のリリースビルドをここで回すと数十分かかり、ほかのサービスに響く。
+- fox は Raspberry Pi 5（aarch64、Cortex-A76 4コア、8 GB、空き約 4.8 GB）で、Home Assistant や Frigate も動いている。上流の v1.7.0 は GitHub の arm ランナー（4 vCPU）で API が2分10秒、Web アプリが19秒でビルドできたので、fox では5〜10分と見込む。上流はほぼ週1回リリースする。
+- 上流の `api/Dockerfile` は `rust:1-bookworm`、`tonistiigi/xx:1.6.1`、`gcr.io/distroless/cc-debian12:nonroot` をタグで参照し、ビルド時に取得する。これらは `aged_release` の外になる。
 - TeslaMate の DB は Aurora（rewse-pg）にあり、TeslaMate コンテナとは別の場所にある。上流の `deploy/docker-compose.drivelens.yml` は TeslaMate と同じ Compose プロジェクトの `database` サービスを前提にしているので、そのままは使えない。
 - 上流の `deploy/setup.sql` は `public` スキーマの全テーブルに SELECT を付け、将来のテーブルにも既定権限で SELECT を付ける。TeslaMate の Tesla トークンは `private` スキーマにあり、どちらの対象にもならない。
 - drivelens-api v1.7.0 が読む TeslaMate のテーブルは `addresses`、`cars`、`charges`、`charging_processes`、`drives`、`geofences`、`positions`、`states`、`updates`。`drivelens` スキーマには自分のテーブル（場所の別名、費用、旅程、Push 購読、端末トークン、VAPID 鍵、天気キャッシュ）を起動のたびに作り、更新する。`cars`、`addresses`、`drives`、`charging_processes` には外部キーのため `REFERENCES` が要る。
@@ -53,38 +55,22 @@ Web アプリ:
 
 ビルドの場所:
 
-- fox で `docker build` と `npm run build:web` を行う。外に新しいリポジトリは要らないが、更新のたびに Pi で重いビルドが走り、Dockerfile のベースイメージ（`rust:1-bookworm`、distroless）が `aged_release` の外になる。
-- GitHub Actions でビルドし、fox は成果物を取得するだけにする（採用）。fox に負荷がかからず、apply も速い。成果物は `aged_release` で普段どおり cooldown 付きで解決できる。上流をそのまま再ビルドするだけのリポジトリは「このアカウントが持つリポジトリ」に含めず、第三者のものとして cooldown をかける。この解釈は AGENTS.md の Update Policy に書き足す。
+- GitHub Actions でビルドし、fox は成果物を取得するだけにする。fox に負荷がかからず apply も速いが、ビルド用リポジトリと CI の管理が増える。cooldown は自前でビルドした日から数えることになり、上流の取り下げを追う仕組みも別に要る。一度この方式で作ったが、下の方式に切り替えた。
+- fox で上流のタグからビルドする（採用）。`aged_release` の `github-tag:` で上流のタグを解決するので、cooldown は上流のリリースから数え、タグが `main` に載っていること、待っている間に取り下げられていないことも毎回確かめられる。更新のたびに fox で5〜10分 CPU を使い、Frigate の検出が遅れることがあるのは受け入れる。
 
 ## 構成
 
 ```mermaid
 flowchart LR
-  subgraph GitHub
-    U[zzflsxygod/drivelens<br>タグ] -->|定期ワークフロー| B[rewse/drivelens-build]
-    B --> I[ghcr.io/rewse/drivelens-api]
-    B --> W[リリースアセット<br>drivelens-web]
-  end
+  U[zzflsxygod/drivelens<br>タグ] -.->|aged_release + git| SRC["/usr/local/src/drivelens"]
+  SRC -->|docker build| C[drivelens-api コンテナ]
+  SRC -->|docker build<br>Node コンテナ| S["/srv/drivelens/web"]
   P[スマホ] -->|https| CF[CloudFront + WAF]
   CF --> A[Apache on fox<br>drivelens.rewse.jp]
-  A -->|静的ファイル| S["/srv/drivelens/web"]
-  A -->|/api/, /health| C[drivelens-api コンテナ]
+  A -->|静的ファイル| S
+  A -->|/api/, /health| C
   C -->|drivelens| DB[(Aurora<br>teslamate DB)]
-  I -.->|aged_release| C
-  W -.->|aged_release| S
 ```
-
-## ビルド用リポジトリ
-
-`rewse/drivelens-build` を公開リポジトリとして作る。作成、リポジトリの設定、ワークフロー、Dependabot、pre-commit は github-config スキルに従う。中身はワークフローと README だけで、上流のコードは置かない。GitHub のフォークにしないのは、定期ワークフローがデフォルトブランチにしか置けず、フォークのデフォルトブランチに手を入れることになるからである。
-
-- 定期ワークフロー（1日1回と手動実行）が上流の `v*` タグを列挙し、まだビルドしていないタグを順にビルドする。ビルドするのは、プレリリースでないリリースが公開されていて、タグのコミットが上流の `main` に含まれるタグだけにする。`aged_release` の `github-tag:` がタグに求める条件に合わせるためである（実装者の判断）。
-- cooldown の起点は `rewse/drivelens-build` 側の公開時刻になる。上流が待っている間にリリースを取り下げても届くように、ワークフローは毎回、ビルド済みのタグが上流にまだあり、リリースノートの SHA を指しているかを確かめる。消えたか付け替えられたタグは、リリースとイメージのバージョンを削除し、fox が解決できないようにする（実装者の判断、導入の段階 2 で加える）。
-- 各タグについて、上流をそのタグでチェックアウトし、`api/Dockerfile` で linux/arm64 のイメージをビルドして `ghcr.io/rewse/drivelens-api:<tag>` に push する。ランナーは `ubuntu-24.04-arm`。
-- 同じタグの `app/` で `npm ci` と `npm run build:web` を実行し、`dist-web/` を `drivelens-web-<tag>.tar.gz` にまとめる。`rewse/drivelens-build` に同じ名前のタグとリリースを作り、アセットとして添付する。GitHub がアセットの sha256 を記録する。
-- リリースノートに、上流のタグが指していたコミット SHA を書く。
-- イメージとアセットは AGPL-3.0 の上流ソースそのままなので、README に上流へのリンクとライセンスを書く。上流の README はフォークに別の名前とロゴを求めているが、ここではソースを変えないので名前はそのまま使う。
-- ワークフローのアクションはコミット SHA で固定し、Dependabot の cooldown を他のリポジトリと揃える。
 
 ## fox 側（`drivelens` ロール）
 
@@ -93,14 +79,15 @@ TeslaMate とは独立したアプリなので、新しいロール `drivelens` 
 コンポーネント:
 
 - `config`: `/srv/drivelens` と環境ファイル `/srv/drivelens/drivelens.env`（`0600`）を置く。中身は `DATABASE_URL`、`API_TOKEN`、`DRIVELENS_CORS_ORIGINS=https://drivelens.rewse.jp`、`DRIVELENS_OWNER_KEY_MODE=pair-only`、`DRIVELENS_TRUST_PROXY_HEADERS=true`、`DRIVELENS_VAPID_SUBJECT=mailto:<admin_email>`、`RUST_LOG=info`。`DATABASE_URL` は TLS 必須（`sslmode=verify-full`）で Aurora に接続する。CA は TeslaMate と同じ Amazon RDS の CA バンドルを使う。
-- `container`（`update` タグ付き）: `aged_release` で `oci:ghcr.io/rewse/drivelens-api` を `tag@digest` に解決し、`/etc/compose/drivelens/compose.yaml`（`name: drivelens`）でコンテナを動かす。ポートは `127.0.0.1` のみに公開し、`read_only: true`、`no-new-privileges`、`cap_drop: all` にする。
-- `web`（`update` タグ付き）: `aged_release` で `github-release:rewse/drivelens-build` の `drivelens-web-{version}.tar.gz` を sha256 付きで解決し、`/srv/drivelens/web` に展開する。API と Web アプリは同じタグを使う。
+- ソースの取得（`container` と `web` の両方が最初に行う）: `aged_release` の `github-tag:zzflsxygod/drivelens`（`branch='main'`、cooldown は既定）でタグとコミットを解決し、`/usr/local/src/drivelens` にそのコミットをチェックアウトする。API と Web アプリは同じタグから作る。
+- `container`（`update` タグ付き）: チェックアウトの `api/` を上流の `api/Dockerfile` で `docker build` し、ローカルのイメージ `drivelens-api:<tag>` にする。そのタグのイメージがすでにあればビルドしない。`/etc/compose/drivelens/compose.yaml`（`name: drivelens`）でコンテナを動かす。ポートは `127.0.0.1` のみに公開し、`read_only: true`、`no-new-privileges`、`cap_drop: all` にする。新しいタグに切り替えたら、古い `drivelens-api` のイメージを消す。
+- `web`（`update` タグ付き）: ロールが持つ Dockerfile で、`aged_release` で解決した Node 24 のイメージ（`tag@digest`）の中で `npm ci` と `npm run build:web` を実行し、`dist-web/` の中身を `/srv/drivelens/web/<tag>/` に書き出す。`npm` には `supply_chain_cooldown_environment` の値をビルド引数で渡す。`/srv/drivelens/web/current` をそのタグへのシンボリックリンクにし、古いタグのディレクトリを消す。上流の npm パッケージのスクリプトはこのビルドコンテナの中だけで動く。
 - `apache`: `drivelens.rewse.jp.conf.j2` の vhost を置く。
   - `/api/` と `/health` を API へプロキシし、それ以外は `/srv/drivelens/web` を配る。存在しないパスは `index.html` を返す（SPA）。
   - `RequestHeader unset CF-Connecting-IP` と `RequestHeader unset X-Real-IP` で、クライアントが付けたヘッダーを消す。`X-Forwarded-For` は mod_remoteip が CloudFront 分を取り除き、mod_proxy が右端にクライアントのアドレスを足す。
   - CSP は上流の `app/web-public/_headers` を元にし、`connect-src` を `'self' https://tiles.openfreemap.org https://tile.openstreetmap.org` に絞る。そのほかの値（`script-src 'self'`、`frame-ancestors 'none'` など）は上流と同じにする。`X-Content-Type-Options`、`Referrer-Policy: no-referrer`、`Permissions-Policy`、`Strict-Transport-Security` も付ける。
   - キャッシュ制御も上流の `_headers` に合わせ、`/assets/*` を immutable、`index.html`、`sw.js`、`manifest.webmanifest` を `no-cache` にする。
-- `fail2ban`: `other_vhosts_access.log` の `drivelens.rewse.jp` で `/api/` が 401 または 403 を返した行を数える filter と jail を置く。jail は filebrowser と同じく `action_` と `apache-deny` を使う。`tests/test_fail2ban_apache.py` の一覧に加える。
+- `fail2ban`: `other_vhosts_access.log` の `drivelens.rewse.jp` で `/api/` が 401 または 429 を返した行を数える filter と jail を置く。403 は正しいトークン（読み取り専用の端末、`pair-only` 下のサーバートークン）にしか返らないので数えない。jail は filebrowser と同じく `action_` と `apache-deny` を使う。`tests/test_fail2ban_apache.py` の一覧に加える。
 
 秘密情報は 1Password の `ansible` vault に置き、Secret Reference をロールの `vars/main.yml` に書く。
 
@@ -124,14 +111,12 @@ AGENTS.md の Subdomains の手順に従う。
 - `~/git/cloudfront-waf`: `drivelens` を `Aliases`、`SUBDOMAINS`、テスト、README、docs/setup.md の一覧と数に加えてデプロイし、`switch-dns.sh cloudfront` で公開 DNS を作る。WAF の `RateLimitLogin` は既に `/api/auth/` を含むので変えない。
 - UniFi: `drivelens.rewse.jp` を `fox.rewse.jp` に向ける CNAME の DNS ポリシーを加える。
 - `~/git/security-findings`: `drivelens.rewse.jp` の pentest を加え、ドメインを検証する。
-- AGENTS.md の Update Policy: 上流をそのまま再ビルドするだけのこのアカウントのリポジトリやイメージは第三者のものとして扱い、cooldown をかけると書き足す。Subdomains の pentest 先を `~/git/security-agent` から、移転先の `~/git/security-findings` に直す。
+- AGENTS.md の Update Policy: 上流をそのまま再ビルドするだけのこのアカウントのリポジトリやイメージは第三者のものとして扱い、cooldown をかけると書き足す（このアカウントに今その例はないので、例の名前は書かない）。Subdomains の pentest 先を `~/git/security-agent` から、移転先の `~/git/security-findings` に直す。
+- 先に作った `rewse/drivelens-build`（リポジトリと `ghcr.io/rewse/drivelens-api` パッケージ）を削除し、`rewse/actions` の Pullfrog 設定（`configure.sh` の一覧と `pullfrog/pre-push/drivelens-build.sh`）を元に戻す。
 
-## 導入の段階
+## 導入時のバージョン
 
-cooldown の起点は `rewse/drivelens-build` 側の公開時刻なので、初回にまとめてビルドした成果物は全部が同じ日付になり、cooldown を守ると数日は fox に入れられない。動作確認を先に済ませるため、二段階で導入する。
-
-1. `container` と `web` の `aged_release` を `days=0` にして導入し、「確認」の項目を済ませる。`days=0` の箇所には、一時的な例外であることをコメントで書く。
-2. 確認が済んだら `days` の指定を外して `supply_chain_cooldown_days` に戻す。この段階には、タグの取り下げを追うワークフローの処理も含める。
+cooldown は最初から守る。2026-12-08 時点で cooldown を満たす最新は v1.5.0（2026-11-13 公開）なので、導入はこの版から始まり、v1.6.0 以降は cooldown を過ぎると順に入る。DB の権限はこの版が読むテーブルにも足りることを導入時に確かめる。
 
 ## 確認
 
@@ -145,6 +130,7 @@ cooldown の起点は `rewse/drivelens-build` 側の公開時刻なので、初�
 ## 実装者に任せること
 
 - ロール内のタスク分割の細部、ハンドラー名、ポート番号。
-- ビルド用ワークフローの細部（ビルド済みタグの判定方法、キャッシュ）。
+- ソースの取得を `container` と `web` で共有する方法（共通のタスクファイルを両方から import するなど）。
+- ビルドのタイムアウトと、check mode でビルドを飛ばすときの扱い。
 - fail2ban の filter の正規表現と、401 に加えて数えるステータス。
 - Web アプリのファイルの展開方法（古いアセットを残すか消すか）。
