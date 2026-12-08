@@ -1,13 +1,25 @@
 #!/usr/bin/env python3
 """Contract tests for the drivelens role."""
 
+import http.client
+import http.server
 import json
 import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
 import unittest
 import urllib.parse
+from typing import ClassVar
 
 import jinja2
 import yaml
+from test_teslamate_vhost import apache_module_dir
+from test_teslamate_vhost import free_port
+from test_teslamate_vhost import start_apache
+from test_teslamate_vhost import stop_apache
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROLE = REPO_ROOT / "roles" / "drivelens"
@@ -188,6 +200,7 @@ class TasksTest(unittest.TestCase):
                 ("config.yml", ["drivelens_config"]),
                 ("container.yml", ["drivelens_container", "update"]),
                 ("web.yml", ["drivelens_web", "update"]),
+                ("apache.yml", ["drivelens_apache"]),
             ],
         )
 
@@ -197,6 +210,215 @@ class TasksTest(unittest.TestCase):
         index = roles.index("drivelens")
         self.assertEqual(roles[index - 1 : index + 2][0], "docker")
         self.assertEqual(roles[index + 1], "enecoq_data_fetcher")
+
+
+SPEC_POLICY = {
+    "default-src": ["'self'"],
+    "connect-src": [
+        "'self'",
+        "https://tiles.openfreemap.org",
+        "https://tile.openstreetmap.org",
+    ],
+    "img-src": [
+        "'self'",
+        "data:",
+        "blob:",
+        "https://tiles.openfreemap.org",
+        "https://tile.openstreetmap.org",
+    ],
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "script-src": ["'self'"],
+    "font-src": ["'self'", "data:"],
+    "worker-src": ["'self'", "blob:"],
+    "child-src": ["'self'", "blob:"],
+    "manifest-src": ["'self'"],
+    "frame-ancestors": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'none'"],
+}
+
+
+def vhost(web_dir: str = "/srv/drivelens/web", port: int = 8084) -> str:
+    return render(
+        "drivelens.rewse.jp.conf.j2", drivelens_web_dir=web_dir, drivelens_port=port
+    )
+
+
+def always_headers(text: str) -> dict[str, str]:
+    return dict(re.findall(r'(?m)^\s*Header always set (\S+) "([^"]*)"\s*$', text))
+
+
+class VhostTest(unittest.TestCase):
+    def test_vhost_drops_client_address_headers(self):
+        # The API takes the client address from CF-Connecting-IP, then the
+        # right-most X-Forwarded-For entry, then X-Real-IP. The unsets run in
+        # fixups, after mod_remoteip restores the address CloudFront saw and
+        # before mod_proxy appends it.
+        text = vhost()
+        for header in (
+            "CF-Connecting-IP",
+            "X-Forwarded-For",
+            "X-Forwarded-Host",
+            "X-Real-IP",
+        ):
+            with self.subTest(header=header):
+                self.assertRegex(text, rf"(?m)^\s*RequestHeader unset {header}$")
+                self.assertNotRegex(
+                    text, rf"(?m)^\s*RequestHeader unset {header} early"
+                )
+
+    def test_policy_matches_the_spec(self):
+        policy = always_headers(vhost())["Content-Security-Policy"]
+        directives = {
+            part.split()[0]: part.split()[1:]
+            for part in (piece.strip() for piece in policy.split(";"))
+            if part
+        }
+        self.assertEqual(directives, SPEC_POLICY)
+
+    def test_security_headers(self):
+        headers = always_headers(vhost())
+        self.assertEqual(headers["Strict-Transport-Security"], "max-age=31536000")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+        self.assertEqual(
+            headers["Permissions-Policy"],
+            "camera=(), microphone=(), geolocation=(), payment=()",
+        )
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+
+    def test_only_api_and_health_reach_the_api(self):
+        self.assertEqual(
+            re.findall(r"(?m)^\s*ProxyPass\s+(\S+)\s+(\S+)\s*$", vhost()),
+            [
+                ("/api/", "http://127.0.0.1:8084/api/"),
+                ("/health", "http://127.0.0.1:8084/health"),
+            ],
+        )
+
+    def test_serves_the_current_release(self):
+        self.assertRegex(
+            vhost(), r"(?m)^\s*DocumentRoot /srv/drivelens/web/current\s*$"
+        )
+
+    def test_apache_modules_are_enabled(self):
+        text = task_text("apache.yml")
+        for module in ("headers", "proxy", "proxy_http", "rewrite"):
+            self.assertRegex(text, rf"(?m)^\s*- {module}\s*$")
+
+
+class VhostLiveTest(unittest.TestCase):
+    """Serves the vhost with a local Apache, when one is installed."""
+
+    server: ClassVar[subprocess.Popen[str]]
+    backend: ClassVar[http.server.HTTPServer]
+    seen: ClassVar[list[tuple[str, str, dict[str, str]]]]
+    port: ClassVar[int]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = pathlib.Path(tempfile.mkdtemp(prefix="drivelens-vhost."))
+        cls.addClassCleanup(shutil.rmtree, cls.root)
+        release = cls.root / "web" / "v1.7.0"
+        (release / "assets").mkdir(parents=True)
+        (release / "index.html").write_text("<!doctype html>app")
+        (release / "assets" / "app.js").write_text("console.log(1)")
+        (release / "sw.js").write_text("self")
+        (release / "manifest.webmanifest").write_text("{}")
+        (cls.root / "web" / "current").symlink_to("v1.7.0")
+
+        seen: list[tuple[str, str, dict[str, str]]] = []
+        cls.seen = seen
+
+        class Backend(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                seen.append((self.command, self.path, dict(self.headers.items())))
+                self.send_response(404)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"backend")
+
+            do_GET = do_POST = answer
+
+            def log_message(self, format, *args):
+                pass
+
+        cls.backend = http.server.HTTPServer(("127.0.0.1", 0), Backend)
+        threading.Thread(target=cls.backend.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.backend.shutdown)
+
+        module_dir = apache_module_dir()
+        if module_dir is None:
+            raise unittest.SkipTest("no Apache proxy modules found")
+        cls.port = free_port()
+        cls.server = start_apache(
+            cls.root,
+            vhost(str(cls.root / "web"), cls.backend.server_address[1]),
+            cls.port,
+            tuple(
+                f"LoadModule {name}_module {module_dir}/mod_{name}.so"
+                for name in ("dir", "mime")
+            )
+            + ("TypesConfig /dev/null",),
+        )
+        cls.addClassCleanup(stop_apache, cls.server)
+
+    def request(self, method: str, path: str, headers: dict[str, str] | None = None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            connection.request(method, path, headers=headers or {})
+            response = connection.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            connection.close()
+
+    def test_app_routes_fall_back_to_the_app(self):
+        status, headers, body = self.request("GET", "/drives/123")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"<!doctype html>app")
+        self.assertEqual(headers["Cache-Control"], "no-cache")
+
+    def test_missing_api_paths_stay_with_the_api(self):
+        status, _, body = self.request("GET", "/api/missing")
+        self.assertEqual((status, body), (404, b"backend"))
+        self.assertEqual(self.seen[-1][1], "/api/missing")
+
+    def test_client_address_headers_do_not_reach_the_api(self):
+        self.request(
+            "GET",
+            "/api/summary",
+            {
+                "CF-Connecting-IP": "203.0.113.1",
+                "X-Forwarded-For": "203.0.113.2",
+                "X-Real-IP": "203.0.113.3",
+            },
+        )
+        received = {key.lower(): value for key, value in self.seen[-1][2].items()}
+        self.assertNotIn("cf-connecting-ip", received)
+        self.assertNotIn("x-real-ip", received)
+        self.assertEqual(received["x-forwarded-for"], "127.0.0.1")
+
+    def test_cache_control_follows_upstream(self):
+        _, headers, _ = self.request("GET", "/assets/app.js")
+        self.assertEqual(
+            headers["Cache-Control"], "public, max-age=31536000, immutable"
+        )
+        for path in ("/", "/index.html", "/sw.js", "/manifest.webmanifest"):
+            with self.subTest(path=path):
+                _, headers, _ = self.request("GET", path)
+                self.assertEqual(headers["Cache-Control"], "no-cache")
+
+    def test_manifest_type(self):
+        _, headers, _ = self.request("GET", "/manifest.webmanifest")
+        self.assertEqual(headers["Content-Type"], "application/manifest+json")
+
+    def test_cross_site_api_writes_are_refused(self):
+        before = len(self.seen)
+        status, _, _ = self.request(
+            "POST", "/api/auth/pair", {"Sec-Fetch-Site": "cross-site"}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(len(self.seen), before)
 
 
 if __name__ == "__main__":

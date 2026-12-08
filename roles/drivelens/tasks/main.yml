@@ -15,3 +15,8 @@
   tags:
     - drivelens_web
     - update
+
+- name: Import apache tasks
+  ansible.builtin.import_tasks: apache.yml
+  tags:
+    - drivelens_apache
