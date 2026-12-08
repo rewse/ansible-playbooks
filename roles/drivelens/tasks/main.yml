@@ -20,3 +20,8 @@
   ansible.builtin.import_tasks: apache.yml
   tags:
     - drivelens_apache
+
+- name: Import fail2ban tasks
+  ansible.builtin.import_tasks: fail2ban.yml
+  tags:
+    - drivelens_fail2ban

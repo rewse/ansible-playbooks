@@ -386,5 +386,58 @@ class McpFilterTest(unittest.TestCase):
                     self.assertIsNone(banned_host(path, line))
 
 
+class DriveLensFilterTest(unittest.TestCase):
+    TEMPLATE = ROLES / "drivelens" / "templates" / "fail2ban-filter.conf.j2"
+    HOSTNAME = yaml.safe_load((ROLES / "drivelens" / "vars" / "main.yml").read_text())[
+        "drivelens_hostname"
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.FILTER = render_filter(
+            cls.TEMPLATE, cls.tmp.name, drivelens_hostname=cls.HOSTNAME
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_counts_a_rejected_token_in_any_spelling(self):
+        requests = respelled("GET", "/api/summary") + respelled(
+            "POST", "/api/auth/pair"
+        )
+        for request, path in requests:
+            for status in (401, 429):
+                with self.subTest(request=request, path=path, status=status):
+                    line = access_line(self.HOSTNAME, request, status, path=path)
+                    self.assertEqual(banned_host(self.FILTER, line), "203.0.113.7")
+
+    def test_ignores_other_requests(self):
+        # A user agent that imitates the %U field; Apache escapes its quotes.
+        forged = 'curl\\" 512 \\"/api/summary'
+        for line in (
+            access_line(self.HOSTNAME, "GET /api/summary", 200),
+            # A valid token: a read-only device, or the server token used
+            # outside /api/auth/ under pair-only.
+            access_line(self.HOSTNAME, "GET /api/cars", 403),
+            access_line(self.HOSTNAME, "GET /assets/app.js", 404),
+            access_line(self.HOSTNAME, "GET /drives/1", 401, user_agent=forged),
+            access_line("nas.rewse.jp", "GET /api/summary", 401),
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(banned_host(self.FILTER, line))
+
+    @unittest.skipUnless(shutil.which("fail2ban-regex"), "no fail2ban-regex")
+    def test_fail2ban_bans_a_rejected_token(self):
+        log = "".join(
+            f"[08/Dec/2026:12:00:0{n} +0900] "
+            + access_line(self.HOSTNAME, "GET /api/summary", 401)
+            + "\n"
+            for n in range(3)
+        )
+        self.assertIn("203.0.113.7", fail2ban_regex(self.FILTER, log))
+
+
 if __name__ == "__main__":
     unittest.main()

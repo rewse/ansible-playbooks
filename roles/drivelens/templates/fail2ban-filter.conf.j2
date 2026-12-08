@@ -1,0 +1,20 @@
+{{ ansible_managed | comment }}
+#
+# DriveLens answers a missing or wrong token with 401 on every API path, and
+# 429 once a client has failed ten times in ten minutes. Every path counts,
+# because the server token can be guessed on any of them: under pair-only a
+# correct one answers 403 outside /api/auth/, which tells it apart from a
+# wrong one. 403 itself is not counted, since only a valid token gets it.
+#
+# The path is matched in %U, the last field of the line, rather than in the
+# request line. Apache proxies by that decoded path, so a query string,
+# repeated slashes, or percent-encoded characters in the request line reach
+# the same endpoint and still log it under /api/. The end anchor keeps a
+# quoted value in the user agent from standing in for it.
+#
+# The virtual host is pinned because other_vhosts_access.log carries every name
+# Apache serves, and the vhost_combined format puts %v:%p ahead of the client
+# address, which is why <HOST> is the second field rather than the first.
+[Definition]
+failregex = ^{{ drivelens_hostname | regex_escape }}:\d+ <HOST> \S+ \S+ \[\] "\S+ \S+ HTTP/[\d.]+" (?:401|429) \d+ .* "/+api/[^"]*"$
+ignoreregex =

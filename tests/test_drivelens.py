@@ -201,6 +201,7 @@ class TasksTest(unittest.TestCase):
                 ("container.yml", ["drivelens_container", "update"]),
                 ("web.yml", ["drivelens_web", "update"]),
                 ("apache.yml", ["drivelens_apache"]),
+                ("fail2ban.yml", ["drivelens_fail2ban"]),
             ],
         )
 
