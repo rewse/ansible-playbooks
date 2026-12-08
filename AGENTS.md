@@ -10,6 +10,7 @@
 - Resolve third-party container images, GitHub releases, git repositories, and Home Assistant custom components at run time with the `aged_release` lookup, which returns the newest release published at least `supply_chain_cooldown_days` days ago. Pin the result by content: an image as `tag@digest`, a release asset by its sha256 when the release publishes one, and a checkout by commit SHA.
 - Track release tags rather than branches; for a repository without tags, use `github-commit:` for the newest commit that old. Pass the repository's default branch as `branch` to every `github-tag:` and `github-commit:` lookup, so the lookup fails instead of following a renamed or switched default branch.
 - Track the default branch of repositories and images owned by this account without a cooldown (`days=0`).
+- Treat a repository or image of this account that only rebuilds third-party source unchanged, such as `rewse/drivelens-build`, as third-party, and resolve it with the cooldown.
 - Pass `supply_chain_cooldown_environment` as `environment` to every task that runs npm or uv, so npm and PyPI releases get the same cooldown. A `uv sync` against a committed lockfile of this account's own repository is exempt. Keep `min-release-age` in the chezmoi npmrc and `exclude-newer` in the chezmoi uv.toml at the same number of days for interactive use.
 - Install the latest release of software outside GitHub and of vendor installers without a cooldown, as with OS packages: use the vendor's unversioned download or apt repository, and update installed tools with their own update command under the `update` tag.
 - Install software by the method its vendor documents (official apt repository, Homebrew, installer script). Use another method only when the official one is unavailable on that OS or platform, and state why in a comment.
@@ -158,7 +159,7 @@ Adding a `*.rewse.jp` name for a service on fox touches these projects. The `*.r
 - This repository: give the service's role an `apache` component with a `<name>.rewse.jp.conf.j2` vhost, and a `fail2ban` component when the service requires a login. To limit the name to home, the VPN, or the office, add `Require ip` lines built from `networks`, as `roles/zabbix_mcp` does.
 - `~/git/cloudfront-waf`: add the name to `Aliases` in `infra/template.yaml` and to `SUBDOMAINS` in `scripts/switch-dns.sh`, update `tests/test_template.py`, `tests/test_switch_dns.py`, and the name lists and counts in `README.md` and `docs/setup.md`, then run `AWS_PROFILE=cloudfront-waf-deploy scripts/deploy.sh` and `AWS_PROFILE=cloudfront-waf-deploy scripts/switch-dns.sh cloudfront`.
 - UniFi: add a DNS policy that points the name at `fox.rewse.jp` with a CNAME, so home and VPN clients reach fox without CloudFront.
-- `~/git/security-agent`: for a name that anyone on the internet can reach, add a monthly pentest to `targets.toml` and `infra/template.yaml` and verify the target domain. A name limited by `Require ip` gets none, since the pentest cannot reach it.
+- `~/git/security-findings`: for a name that anyone on the internet can reach, add a monthly pentest to `targets.toml` and `infra/template.yaml` and verify the target domain. A name limited by `Require ip` gets none, since the pentest cannot reach it.
 - `~/git/chezmoi`: update any client configuration that names the URL.
 
 ### UniFi
