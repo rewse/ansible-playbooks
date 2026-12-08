@@ -1,0 +1,11 @@
+---
+- name: Import config tasks
+  ansible.builtin.import_tasks: config.yml
+  tags:
+    - drivelens_config
+
+- name: Import container tasks
+  ansible.builtin.import_tasks: container.yml
+  tags:
+    - drivelens_container
+    - update

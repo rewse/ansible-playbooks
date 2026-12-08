@@ -1,0 +1,20 @@
+---
+- name: Reload Apache
+  ansible.builtin.systemd:
+    name: apache2
+    state: reloaded
+
+- name: Restart fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    state: restarted
+
+- name: Restart drivelens
+  community.docker.docker_compose_v2:
+    project_src: /etc/compose/drivelens
+    # A restart keeps the environment the container was created with, so
+    # recreate it to apply a changed env_file or CA bundle.
+    recreate: always
+    state: present
+  # The project directory may not exist yet in check mode.
+  when: not ansible_check_mode
