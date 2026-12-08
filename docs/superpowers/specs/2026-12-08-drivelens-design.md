@@ -69,14 +69,14 @@ flowchart LR
   CF --> A[Apache on fox<br>drivelens.rewse.jp]
   A -->|静的ファイル| S["/srv/drivelens/web"]
   A -->|/api/, /health| C[drivelens-api コンテナ]
-  C -->|drivelens_ro| DB[(Aurora<br>teslamate DB)]
+  C -->|drivelens| DB[(Aurora<br>teslamate DB)]
   I -.->|aged_release| C
   W -.->|aged_release| S
 ```
 
 ## ビルド用リポジトリ
 
-`rewse/drivelens-build` を公開リポジトリとして作る。中身はワークフローと README だけで、上流のコードは置かない。GitHub のフォークにしないのは、定期ワークフローがデフォルトブランチにしか置けず、フォークのデフォルトブランチに手を入れることになるからである。
+`rewse/drivelens-build` を公開リポジトリとして作る。作成、リポジトリの設定、ワークフロー、Dependabot、pre-commit は github-config スキルに従う。中身はワークフローと README だけで、上流のコードは置かない。GitHub のフォークにしないのは、定期ワークフローがデフォルトブランチにしか置けず、フォークのデフォルトブランチに手を入れることになるからである。
 
 - 定期ワークフロー（1日1回と手動実行）が上流の `v*` タグを列挙し、まだビルドしていないタグを順にビルドする。ビルドするのは、プレリリースでないリリースが公開されていて、タグのコミットが上流の `main` に含まれるタグだけにする。`aged_release` の `github-tag:` がタグに求める条件に合わせるためである（実装者の判断）。
 - cooldown の起点は `rewse/drivelens-build` 側の公開時刻になる。上流が待っている間にリリースを取り下げても届くように、ワークフローは毎回、ビルド済みのタグが上流にまだあり、リリースノートの SHA を指しているかを確かめる。消えたか付け替えられたタグは、リリースとイメージのバージョンを削除し、fox が解決できないようにする（実装者の判断、導入の段階 2 で加える）。
@@ -104,7 +104,7 @@ TeslaMate とは独立したアプリなので、新しいロール `drivelens` 
 
 秘密情報は 1Password の `ansible` vault に置き、Secret Reference をロールの `vars/main.yml` に書く。
 
-- `PostgreSQL - drivelens_ro`: DB ロールのユーザー名とパスワード。
+- `PostgreSQL - drivelens`: DB ロールのユーザー名とパスワード。
 - `DriveLens`: `API_TOKEN`（`openssl rand -hex 24`）。
 
 ## DB の初期化
@@ -112,6 +112,7 @@ TeslaMate とは独立したアプリなので、新しいロール `drivelens` 
 `grafana_ro` と同じく、一回だけ手で行い、ロールの対象にしない。TeslaMate の所有者ロールで Aurora に接続し、上流の `setup.sql` を次のように変えて流す。
 
 - `GRANT SELECT ON ALL TABLES IN SCHEMA public` と `ALTER DEFAULT PRIVILEGES` を、制約に挙げた9テーブルへの `GRANT SELECT` に置き換える。
+- ログインロールの名前を上流の `drivelens_ro` から `drivelens` に変える。DriveLens は接続文字列のユーザー名でロールを決めるので、名前が変わっても動く。
 - `REFERENCES` の付与、`drivelens` スキーマの作成と所有、`CONNECT` と `USAGE` は上流と同じにする。
 
 上流が新しいテーブルを読むようになると、そのクエリは権限エラーになる。リリースノートと API のログで気づいたら、手で `GRANT` を足す。
