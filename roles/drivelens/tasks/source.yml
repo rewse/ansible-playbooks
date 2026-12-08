@@ -1,0 +1,18 @@
+---
+# Shared by the container and web components, which build the API and the web
+# app from the same upstream tag. The lookup result is cached for the run, so
+# the second import resolves nothing new.
+- name: source | Resolve aged tag
+  ansible.builtin.set_fact:
+    # A tag is taken only once its release and its commit on main are older
+    # than the cooldown, so a release withdrawn or retagged upstream during
+    # the cooldown is never built.
+    __drivelens_source: "{{ lookup('aged_release', 'github-tag:zzflsxygod/drivelens', branch='main') }}"
+
+- name: source | Check out repository
+  ansible.builtin.git:
+    repo: https://github.com/zzflsxygod/drivelens.git
+    dest: "{{ drivelens_src_dir }}"
+    version: "{{ __drivelens_source.commit }}"
+    force: true
+  register: __drivelens_git

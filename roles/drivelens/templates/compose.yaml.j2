@@ -4,7 +4,7 @@ name: drivelens
 services:
   drivelens-api:
     container_name: drivelens-api
-    image: {{ __drivelens_image.ref }}
+    image: drivelens-api:{{ __drivelens_source.version }}
     env_file:
       - {{ drivelens_data_dir }}/drivelens.env
     # Reached only through the Apache vhost, which terminates TLS and is the only

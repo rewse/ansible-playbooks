@@ -4,6 +4,9 @@
 # the CA bundle, and the web app.
 drivelens_data_dir: /srv/drivelens
 
+# The upstream checkout both builds start from.
+drivelens_src_dir: /usr/local/src/drivelens
+
 # One directory per release of the web app, and current, the link Apache
 # serves.
 drivelens_web_dir: "{{ drivelens_data_dir }}/web"

@@ -36,7 +36,7 @@ VARS = {
     "drivelens_database_username": "drivelens",
     "drivelens_hostname": "drivelens.rewse.jp",
     "drivelens_port": 8084,
-    "__drivelens_image": {"ref": "ghcr.io/rewse/drivelens-api:v1.7.0@sha256:abc"},
+    "__drivelens_source": {"version": "v1.7.0", "commit": "abc"},
 }
 
 
@@ -111,9 +111,7 @@ class ComposeTest(unittest.TestCase):
         compose = yaml.safe_load(render("compose.yaml.j2"))
         self.assertEqual(compose["name"], "drivelens")
         (service,) = compose["services"].values()
-        self.assertEqual(
-            service["image"], "ghcr.io/rewse/drivelens-api:v1.7.0@sha256:abc"
-        )
+        self.assertEqual(service["image"], "drivelens-api:v1.7.0")
         self.assertEqual(service["ports"], ["127.0.0.1:8084:8080"])
         self.assertIs(service["read_only"], True)
         self.assertIn("no-new-privileges:true", service["security_opt"])
@@ -126,19 +124,69 @@ class ComposeTest(unittest.TestCase):
         )
 
 
+class SourceTest(unittest.TestCase):
+    def test_source_resolves_the_upstream_tag_with_the_cooldown(self):
+        text = task_text("source.yml")
+        self.assertIn("'github-tag:zzflsxygod/drivelens'", text)
+        self.assertIn("branch='main'", text)
+        self.assertNotIn("days=", text)
+
+    def test_source_checks_out_the_resolved_commit(self):
+        (checkout,) = [t for t in tasks("source.yml") if "ansible.builtin.git" in t]
+        self.assertEqual(
+            checkout["ansible.builtin.git"],
+            {
+                "repo": "https://github.com/zzflsxygod/drivelens.git",
+                "dest": "{{ drivelens_src_dir }}",
+                "version": "{{ __drivelens_source.commit }}",
+                "force": True,
+            },
+        )
+        self.assertEqual(checkout["register"], "__drivelens_git")
+
+    def test_builders_import_the_source_first(self):
+        for name in ("container.yml", "web.yml"):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    tasks(name)[0].get("ansible.builtin.import_tasks"), "source.yml"
+                )
+
+    def test_role_uses_no_prebuilt_artifacts(self):
+        for path in ROLE.rglob("*"):
+            if path.is_file():
+                with self.subTest(path=str(path.relative_to(ROLE))):
+                    text = path.read_text()
+                    self.assertNotIn("drivelens-build", text)
+                    self.assertNotIn("ghcr.io", text)
+
+
+class ContainerBuildTest(unittest.TestCase):
+    def test_container_builds_the_api_image_from_the_checkout(self):
+        (build,) = [
+            t
+            for t in tasks("container.yml")
+            if "community.docker.docker_image_build" in t
+        ]
+        options = build["community.docker.docker_image_build"]
+        self.assertEqual(options["name"], "drivelens-api")
+        self.assertEqual(options["tag"], "{{ __drivelens_source.version }}")
+        self.assertEqual(options["path"], "{{ drivelens_src_dir }}/api")
+        self.assertEqual(options["dockerfile"], "Dockerfile")
+        self.assertEqual(options["platform"], ["linux/arm64"])
+        # An image under this tag is reused, so a second run builds nothing.
+        self.assertEqual(options.get("rebuild", "never"), "never")
+
+    def test_container_removes_images_of_other_tags(self):
+        removals = [
+            t
+            for t in tasks("container.yml")
+            if t.get("community.docker.docker_image", {}).get("state") == "absent"
+        ]
+        self.assertEqual(len(removals), 1)
+        self.assertIn("__drivelens_source.version", str(removals[0]))
+
+
 class TasksTest(unittest.TestCase):
-    def test_container_lookup_is_temporarily_uncooled(self):
-        text = task_text("container.yml")
-        self.assertIn("'oci:ghcr.io/rewse/drivelens-api'", text)
-        self.assertRegex(text, r"days=0\b")
-
-    def test_container_follows_the_release_version(self):
-        # The release is published only after its image, so pinning the image
-        # to the release keeps the API and the web app on one tag.
-        text = task_text("container.yml")
-        self.assertIn("'github-release:rewse/drivelens-build'", text)
-        self.assertIn("__drivelens_release.version | regex_escape", text)
-
     def test_web_lookup_pins_the_asset(self):
         text = task_text("web.yml")
         self.assertIn("'github-release:rewse/drivelens-build'", text)
