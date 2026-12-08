@@ -248,6 +248,22 @@ class WebBuildTest(unittest.TestCase):
 
 
 class TasksTest(unittest.TestCase):
+    def test_web_release_directory_is_readable_by_apache(self):
+        # Buildx creates the local export directory 0700, which Apache, running
+        # as www-data, cannot enter.
+        loaded = tasks("web.yml")
+        names = [t["name"] for t in loaded]
+        (build,) = [t for t in loaded if "community.docker.docker_image_build" in t]
+        (mode,) = [
+            t
+            for t in loaded
+            if t.get("ansible.builtin.file", {}).get("path")
+            == "{{ drivelens_web_dir }}/{{ __drivelens_source.version }}"
+        ]
+        self.assertEqual(mode["ansible.builtin.file"]["mode"], "0755")
+        self.assertEqual(mode["ansible.builtin.file"]["state"], "directory")
+        self.assertGreater(names.index(mode["name"]), names.index(build["name"]))
+
     def test_web_switches_by_symlink(self):
         loaded = tasks("web.yml")
         names = [t["name"] for t in loaded]
