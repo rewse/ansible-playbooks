@@ -69,6 +69,11 @@
     RewriteCond %{HTTP:Sec-Fetch-Site} ^(cross-site|same-site)$
     RewriteRule ^/api/ - [F]
 
+    # roles/httpd redirects / on every vhost to the blog through mod_alias.
+    # mod_rewrite maps URLs before mod_alias does, so this serves the app at
+    # / instead.
+    RewriteRule ^/$ /index.html [L]
+
     ProxyPass /api/ http://127.0.0.1:{{ drivelens_port }}/api/
     ProxyPassReverse /api/ http://127.0.0.1:{{ drivelens_port }}/api/
     ProxyPass /health http://127.0.0.1:{{ drivelens_port }}/health

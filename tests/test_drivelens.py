@@ -437,6 +437,12 @@ class VhostLiveTest(unittest.TestCase):
         (release / "sw.js").write_text("self")
         (release / "manifest.webmanifest").write_text("{}")
         (cls.root / "web" / "current").symlink_to("v1.7.0")
+        # The server-wide redirect of roles/httpd, copied so that a sandboxed
+        # Apache can read it.
+        shutil.copy(
+            REPO_ROOT / "roles" / "httpd" / "files" / "01-blog-redirect.conf",
+            cls.root / "blog-redirect.conf",
+        )
 
         seen: list[tuple[str, str, dict[str, str]]] = []
         cls.seen = seen
@@ -468,9 +474,12 @@ class VhostLiveTest(unittest.TestCase):
             cls.port,
             tuple(
                 f"LoadModule {name}_module {module_dir}/mod_{name}.so"
-                for name in ("dir", "mime")
+                for name in ("alias", "dir", "mime")
             )
-            + ("TypesConfig /dev/null",),
+            + (
+                "TypesConfig /dev/null",
+                f"Include {cls.root / 'blog-redirect.conf'}",
+            ),
         )
         cls.addClassCleanup(stop_apache, cls.server)
 
@@ -482,6 +491,13 @@ class VhostLiveTest(unittest.TestCase):
             return response.status, dict(response.getheaders()), response.read()
         finally:
             connection.close()
+
+    def test_root_serves_the_app_despite_the_blog_redirect(self):
+        # roles/httpd redirects / on every vhost to the blog; this vhost has to
+        # map / to the app before mod_alias sees it.
+        status, headers, body = self.request("GET", "/")
+        self.assertEqual(status, 200, headers)
+        self.assertEqual(body, b"<!doctype html>app")
 
     def test_app_routes_fall_back_to_the_app(self):
         status, headers, body = self.request("GET", "/drives/123")
