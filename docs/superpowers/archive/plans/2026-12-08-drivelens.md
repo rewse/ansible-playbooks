@@ -10,7 +10,7 @@
 
 > **改訂（2026-12-09）:** ビルドを GitHub Actions（`rewse/drivelens-build`）から fox に移した。Task 2、Task 4、Task 9 は廃止し、Task 3 の container 部分は Task 10 で置き換える。新しい作業は Task 10〜13。実行順は 1, 3, 5, 6（済み）→ 10, 11, 12 → 7 → 8 → 13。
 
-**Spec:** `docs/superpowers/specs/2026-12-08-drivelens-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-12-08-drivelens-design.md`
 
 ## Global Constraints
 
