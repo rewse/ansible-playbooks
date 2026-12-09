@@ -23,6 +23,7 @@ from test_teslamate_vhost import stop_apache
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROLE = REPO_ROOT / "roles" / "drivelens"
+TEST_DATABASE_PASSWORD = "fake-password@/%"
 
 VARS = {
     "ansible_managed": "Ansible managed",
@@ -31,7 +32,7 @@ VARS = {
     "drivelens_data_dir": "/srv/drivelens",
     "drivelens_database_host": "db.example.com",
     "drivelens_database_name": "teslamate",
-    "drivelens_database_password": "p@ss/w%rd",
+    "drivelens_database_password": TEST_DATABASE_PASSWORD,
     "drivelens_database_port": 5432,
     "drivelens_database_username": "drivelens",
     "drivelens_hostname": "drivelens.rewse.jp",
@@ -95,7 +96,9 @@ class EnvironmentTest(unittest.TestCase):
         url = urllib.parse.urlsplit(env_file()["DATABASE_URL"])
         self.assertEqual(url.scheme, "postgres")
         self.assertEqual(url.username, "drivelens")
-        self.assertEqual(urllib.parse.unquote(url.password or ""), "p@ss/w%rd")
+        self.assertEqual(
+            urllib.parse.unquote(url.password or ""), TEST_DATABASE_PASSWORD
+        )
         self.assertEqual(url.hostname, "db.example.com")
         self.assertEqual(url.port, 5432)
         self.assertEqual(url.path, "/teslamate")
