@@ -8,6 +8,13 @@
     mode: "0755"
   register: __drivelens_data_dir
 
+- name: config | Check compose file
+  # The restart handler acts only on an installed project. On a fresh host
+  # the container component creates the container with these files instead.
+  ansible.builtin.stat:
+    path: /etc/compose/drivelens/compose.yaml
+  register: __drivelens_compose_file
+
 - name: config | Download Amazon RDS CA bundle
   ansible.builtin.get_url:
     url: "{{ drivelens_database_ca_url }}"

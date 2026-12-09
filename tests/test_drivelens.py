@@ -180,6 +180,46 @@ class ContainerBuildTest(unittest.TestCase):
         # An image under this tag is reused, so a second run builds nothing.
         self.assertEqual(options.get("rebuild", "never"), "never")
 
+    def test_container_provisions_its_configuration(self):
+        # The container tag alone must work on a fresh host, where the env
+        # file and CA bundle the compose file mounts do not exist yet.
+        imports = [
+            t["ansible.builtin.import_tasks"]
+            for t in tasks("container.yml")
+            if "ansible.builtin.import_tasks" in t
+        ]
+        self.assertEqual(imports, ["source.yml", "config.yml"])
+
+    def test_restart_handler_waits_for_the_project(self):
+        # The config tag alone may run before the compose project exists.
+        (handler,) = [
+            h
+            for h in yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
+            if h["name"] == "Restart drivelens"
+        ]
+        self.assertIn("__drivelens_compose_file.stat.exists", str(handler["when"]))
+        (stat,) = [t for t in tasks("config.yml") if "ansible.builtin.stat" in t]
+        self.assertEqual(
+            stat["ansible.builtin.stat"]["path"], "/etc/compose/drivelens/compose.yaml"
+        )
+        self.assertEqual(stat["register"], "__drivelens_compose_file")
+
+    def test_old_images_go_only_after_the_new_api_answers(self):
+        loaded = tasks("container.yml")
+        names = [t["name"] for t in loaded]
+        (health,) = [t for t in loaded if "ansible.builtin.uri" in t]
+        self.assertEqual(
+            health["ansible.builtin.uri"]["url"],
+            "http://127.0.0.1:{{ drivelens_port }}/health",
+        )
+        self.assertIn("until", health)
+        (removal,) = [
+            t
+            for t in loaded
+            if t.get("community.docker.docker_image", {}).get("state") == "absent"
+        ]
+        self.assertLess(names.index(health["name"]), names.index(removal["name"]))
+
     def test_container_removes_images_of_other_tags(self):
         removals = [
             t
@@ -252,6 +292,32 @@ class WebBuildTest(unittest.TestCase):
 
 
 class TasksTest(unittest.TestCase):
+    def test_web_rejects_links_and_special_files_before_the_switch(self):
+        loaded = tasks("web.yml")
+        names = [t["name"] for t in loaded]
+        (scan,) = [
+            t
+            for t in loaded
+            if t.get("ansible.builtin.find", {}).get("recurse") is True
+        ]
+        options = scan["ansible.builtin.find"]
+        self.assertEqual(
+            options["paths"],
+            "{{ drivelens_web_dir }}/{{ __drivelens_source.version }}",
+        )
+        self.assertEqual(options["file_type"], "any")
+        self.assertIs(options["hidden"], True)
+        (check,) = [t for t in loaded if "ansible.builtin.fail" in t]
+        self.assertIn("isreg", str(check["when"]))
+        self.assertIn("isdir", str(check["when"]))
+        (link,) = [
+            t
+            for t in loaded
+            if t.get("ansible.builtin.file", {}).get("state") == "link"
+        ]
+        self.assertLess(names.index(scan["name"]), names.index(check["name"]))
+        self.assertLess(names.index(check["name"]), names.index(link["name"]))
+
     def test_web_release_directory_is_readable_by_apache(self):
         # Buildx creates the local export directory 0700, which Apache, running
         # as www-data, cannot enter.
@@ -442,6 +508,8 @@ class VhostLiveTest(unittest.TestCase):
         (release / "assets" / "app.js").write_text("console.log(1)")
         (release / "sw.js").write_text("self")
         (release / "manifest.webmanifest").write_text("{}")
+        (cls.root / "secret.txt").write_text("secret")
+        (release / "leak.txt").symlink_to(cls.root / "secret.txt")
         (cls.root / "web" / "current").symlink_to("v1.7.0")
         # The server-wide redirect of roles/httpd, copied so that a sandboxed
         # Apache can read it.
@@ -504,6 +572,12 @@ class VhostLiveTest(unittest.TestCase):
         status, headers, body = self.request("GET", "/")
         self.assertEqual(status, 200, headers)
         self.assertEqual(body, b"<!doctype html>app")
+
+    def test_links_inside_a_release_are_not_followed(self):
+        # A build could export a symlink to a file www-data can read.
+        status, _, body = self.request("GET", "/leak.txt")
+        self.assertNotEqual(body, b"secret")
+        self.assertIn(status, (403, 404))
 
     def test_app_routes_fall_back_to_the_app(self):
         status, headers, body = self.request("GET", "/drives/123")

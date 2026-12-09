@@ -66,6 +66,28 @@
     mode: "0755"
   when: not (ansible_check_mode and not __drivelens_web_built.stat.exists)
 
+- name: web | Scan release
+  ansible.builtin.find:
+    paths: "{{ drivelens_web_dir }}/{{ __drivelens_source.version }}"
+    file_type: any
+    recurse: true
+    hidden: true
+  register: __drivelens_web_files
+  when: not (ansible_check_mode and not __drivelens_web_built.stat.exists)
+
+- name: web | Refuse links and special files
+  # Upstream code produced these files. A link could make Apache publish a
+  # file outside the release, so such a release is never made current.
+  ansible.builtin.fail:
+    msg: "{{ drivelens_web_dir }}/{{ __drivelens_source.version }} holds {{ item.path }}, which is neither a file nor a directory"
+  loop: "{{ __drivelens_web_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - __drivelens_web_files is not skipped
+    - not item.isreg
+    - not item.isdir
+
 - name: web | Point current at the release
   # Apache serves current, so replacing the link switches releases at once
   # and never leaves the document root empty.

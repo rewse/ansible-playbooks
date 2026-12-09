@@ -2,6 +2,11 @@
 - name: container | Import source tasks
   ansible.builtin.import_tasks: source.yml
 
+- name: container | Import config tasks
+  # The compose file mounts the environment file and the CA bundle, so the
+  # container tag alone has to stage them on a fresh host.
+  ansible.builtin.import_tasks: config.yml
+
 - name: container | Create compose directory
   ansible.builtin.file:
     path: /etc/compose/drivelens
@@ -46,6 +51,18 @@
     project_src: /etc/compose/drivelens
     state: present
     pull: never
+  when: not (ansible_check_mode and __drivelens_compose is changed)
+
+- name: container | Wait for the API
+  # The API connects to the database and upgrades its schema before it
+  # listens. The previous image is kept until the new one answers, so a
+  # failing release can be rolled back.
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ drivelens_port }}/health"
+  register: __drivelens_health
+  until: __drivelens_health.status == 200
+  retries: 30
+  delay: 2
   when: not (ansible_check_mode and __drivelens_compose is changed)
 
 - name: container | List images
