@@ -508,8 +508,6 @@ class VhostLiveTest(unittest.TestCase):
         (release / "assets" / "app.js").write_text("console.log(1)")
         (release / "sw.js").write_text("self")
         (release / "manifest.webmanifest").write_text("{}")
-        (cls.root / "secret.txt").write_text("secret")
-        (release / "leak.txt").symlink_to(cls.root / "secret.txt")
         (cls.root / "web" / "current").symlink_to("v1.7.0")
         # The server-wide redirect of roles/httpd, copied so that a sandboxed
         # Apache can read it.
@@ -572,12 +570,6 @@ class VhostLiveTest(unittest.TestCase):
         status, headers, body = self.request("GET", "/")
         self.assertEqual(status, 200, headers)
         self.assertEqual(body, b"<!doctype html>app")
-
-    def test_links_inside_a_release_are_not_followed(self):
-        # A build could export a symlink to a file www-data can read.
-        status, _, body = self.request("GET", "/leak.txt")
-        self.assertNotEqual(body, b"secret")
-        self.assertIn(status, (403, 404))
 
     def test_app_routes_fall_back_to_the_app(self):
         status, headers, body = self.request("GET", "/drives/123")

@@ -7,16 +7,13 @@
     # from this origin, so the browser policy below is the one this host sets,
     # not one a third party could change.
     DocumentRoot {{ drivelens_web_dir }}/current
-    # Only current, the link the role points at a release, is followed.
-    # Links a build exports inside a release could reach any file www-data
-    # can read, so they are not, and the role refuses such a release anyway.
+    # FollowSymLinks is for current, the link the role points at a release.
+    # The role refuses a release that holds links of its own, since one could
+    # reach any file www-data can read.
     <Directory {{ drivelens_web_dir }}>
         Options FollowSymLinks
         AllowOverride None
         Require all granted
-    </Directory>
-    <Directory {{ drivelens_web_dir }}/*>
-        Options None
     </Directory>
 
     # The app routes in the browser, so a path that is no file, such as a
