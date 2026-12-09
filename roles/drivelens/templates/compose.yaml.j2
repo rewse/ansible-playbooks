@@ -1,0 +1,21 @@
+{{ ansible_managed | comment }}
+name: drivelens
+
+services:
+  drivelens-api:
+    container_name: drivelens-api
+    image: drivelens-api:{{ __drivelens_source.version }}
+    env_file:
+      - {{ drivelens_data_dir }}/drivelens.env
+    # Reached only through the Apache vhost, which terminates TLS and is the only
+    # place a client can arrive from.
+    ports:
+      - "127.0.0.1:{{ drivelens_port }}:8080"
+    volumes:
+      - {{ drivelens_data_dir }}/global-bundle.pem:/etc/ssl/certs/aws-rds-global-bundle.pem:ro
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - all
+    restart: unless-stopped

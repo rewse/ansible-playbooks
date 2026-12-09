@@ -1,0 +1,24 @@
+---
+- name: apache | Enable modules
+  community.general.apache2_module:
+    name: "{{ item }}"
+  loop:
+    - headers
+    - proxy
+    - proxy_http
+    - rewrite
+  notify: Reload Apache
+
+- name: apache | Deploy vhost config
+  ansible.builtin.template:
+    src: drivelens.rewse.jp.conf.j2
+    dest: /etc/apache2/sites-available/{{ drivelens_hostname }}.conf
+    mode: "0644"
+  notify: Reload Apache
+
+- name: apache | Enable site
+  # No module manages Apache site symlinks the way a2ensite does.
+  ansible.builtin.command: a2ensite {{ drivelens_hostname }}
+  register: __drivelens_a2ensite
+  changed_when: "'already enabled' not in __drivelens_a2ensite.stdout"
+  notify: Reload Apache

@@ -324,6 +324,7 @@ class JailActionTest(unittest.TestCase):
             [path.parent.parent.name for path in files],
             [
                 "couchdb",
+                "drivelens",
                 "filebrowser",
                 "gnucash_quick_expense",
                 "homeassistant",

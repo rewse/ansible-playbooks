@@ -1,0 +1,82 @@
+---
+- name: container | Import source tasks
+  ansible.builtin.import_tasks: source.yml
+
+- name: container | Import config tasks
+  # The compose file mounts the environment file and the CA bundle, so the
+  # container tag alone has to stage them on a fresh host.
+  ansible.builtin.import_tasks: config.yml
+
+- name: container | Create compose directory
+  ansible.builtin.file:
+    path: /etc/compose/drivelens
+    state: directory
+    mode: "0755"
+
+- name: container | Report skipped build in check mode
+  ansible.builtin.debug:
+    msg: Build skipped because the source is not checked out in check mode
+    verbosity: 0
+  when: ansible_check_mode and __drivelens_git is changed
+
+- name: container | Build image
+  # Upstream's Dockerfile, unchanged. Its base images (rust, tonistiigi/xx,
+  # distroless) are named by tag and pulled at build time, so they fall
+  # outside aged_release. Upstream code runs only inside this build.
+  community.docker.docker_image_build:
+    name: drivelens-api
+    tag: "{{ __drivelens_source.version }}"
+    path: "{{ drivelens_src_dir }}/api"
+    dockerfile: Dockerfile
+    platform:
+      - linux/arm64
+  when: not (ansible_check_mode and __drivelens_git is changed)
+
+- name: container | Deploy compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: /etc/compose/drivelens/compose.yaml
+    mode: "0644"
+  register: __drivelens_compose
+
+- name: container | Report skipped start in check mode
+  ansible.builtin.debug:
+    msg: Start skipped because the compose file is not written in check mode
+    verbosity: 0
+  when: ansible_check_mode and __drivelens_compose is changed
+
+- name: container | Start container
+  # A new image tag changes the compose file, which recreates the container.
+  community.docker.docker_compose_v2:
+    project_src: /etc/compose/drivelens
+    state: present
+    pull: never
+  when: not (ansible_check_mode and __drivelens_compose is changed)
+
+- name: container | Wait for the API
+  # The API connects to the database and upgrades its schema before it
+  # listens. The previous image is kept until the new one answers, so a
+  # failing release can be rolled back.
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ drivelens_port }}/health"
+  register: __drivelens_health
+  until: __drivelens_health.status == 200
+  retries: 30
+  delay: 2
+  when: not (ansible_check_mode and __drivelens_compose is changed)
+
+- name: container | List images
+  community.docker.docker_host_info:
+    images: true
+    images_filters:
+      reference: drivelens-api
+  register: __drivelens_images
+
+- name: container | Remove other images
+  community.docker.docker_image:
+    name: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ __drivelens_images.images | map(attribute='RepoTags') | flatten
+       | reject('equalto', 'drivelens-api:' ~ __drivelens_source.version) | list }}
+  when: not (ansible_check_mode and __drivelens_compose is changed)

@@ -1,0 +1,93 @@
+{{ ansible_managed | comment }}
+<VirtualHost *:443>
+    ServerAdmin hostmaster@rewse.jp
+    ServerName {{ drivelens_hostname }}
+
+    # The web app is built from the same upstream release as the API and served
+    # from this origin, so the browser policy below is the one this host sets,
+    # not one a third party could change.
+    DocumentRoot {{ drivelens_web_dir }}/current
+    # FollowSymLinks is for current, the link the role points at a release.
+    # The role refuses a release that holds links of its own, since one could
+    # reach any file www-data can read.
+    <Directory {{ drivelens_web_dir }}>
+        Options FollowSymLinks
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    # The app routes in the browser, so a path that is no file, such as a
+    # reload on /drives/123, gets the app. /api/ and /health are proxied and
+    # never reach this.
+    FallbackResource /index.html
+    AddType application/manifest+json .webmanifest
+
+    # The cache rules of upstream's _headers file: assets carry a content hash
+    # in their name, and the entry points must be revalidated so a new release
+    # is picked up.
+    <LocationMatch "^/assets/">
+        Header always set Cache-Control "public, max-age=31536000, immutable"
+    </LocationMatch>
+    <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+        Header always set Cache-Control "no-cache"
+    </FilesMatch>
+
+    # Upstream's policy, except that connect-src names the map tile hosts
+    # instead of every https origin, which upstream allows so the app can reach
+    # any user's server. The app talks to its API on this origin, and MapLibre
+    # fetches the style and tiles from OpenFreeMap, with OpenStreetMap's raster
+    # tiles as a fallback. A navigation away from the page is not covered by
+    # any directive, and is visible to the user when it happens. WebRTC
+    # connections are not covered by any directive either; that and the
+    # navigation are risks accepted with the cooldown. DNS prefetching, which
+    # could carry data in host names, is turned off below.
+    Header always set Content-Security-Policy "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org https://tile.openstreetmap.org; img-src 'self' data: blob: https://tiles.openfreemap.org https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-DNS-Prefetch-Control "off"
+    Header always set X-Frame-Options "DENY"
+
+    ProxyPreserveHost on
+    ProxyRequests off
+    RequestHeader set X-Forwarded-Proto "https"
+
+    # The API counts failed sign-ins per client, taking the address from
+    # CF-Connecting-IP, then the right-most X-Forwarded-For entry, then
+    # X-Real-IP, and mod_proxy forwards the first and last of these from the
+    # client untouched and appends to the second. The unsets run in the fixups
+    # phase, after mod_remoteip has restored the address CloudFront saw and
+    # before mod_proxy adds it, so the API sees only that address and a guesser
+    # cannot rotate it. An early unset would race mod_remoteip for the same
+    # hook.
+    RequestHeader unset CF-Connecting-IP
+    RequestHeader unset X-Forwarded-For
+    RequestHeader unset X-Forwarded-Host
+    RequestHeader unset X-Real-IP
+
+    # mod_rewrite runs before mod_proxy maps the request. The app calls its API
+    # from this origin with its token in a header, so a request to /api/ that
+    # another site, or a sibling *.rewse.jp page, makes the browser send is
+    # refused. Without this, an image tag elsewhere could send tokenless GETs
+    # whose 401s fail2ban counts, banning the user's own address from every
+    # vhost on this server. A request without the header, from a client that
+    # is not a browser, passes.
+    RewriteEngine on
+    RewriteCond %{HTTP:Sec-Fetch-Site} ^(cross-site|same-site)$
+    RewriteRule ^/api/ - [F]
+
+    # roles/httpd redirects / on every vhost to the blog through mod_alias.
+    # mod_rewrite maps URLs before mod_alias does, so this serves the app at
+    # / instead.
+    RewriteRule ^/$ /index.html [L]
+
+    ProxyPass /api/ http://127.0.0.1:{{ drivelens_port }}/api/
+    ProxyPassReverse /api/ http://127.0.0.1:{{ drivelens_port }}/api/
+    ProxyPass /health http://127.0.0.1:{{ drivelens_port }}/health
+    ProxyPassReverse /health http://127.0.0.1:{{ drivelens_port }}/health
+
+    SSLCertificateFile /etc/letsencrypt/live/rewse.jp/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/rewse.jp/privkey.pem
+    Include /etc/letsencrypt/options-ssl-apache.conf
+</VirtualHost>

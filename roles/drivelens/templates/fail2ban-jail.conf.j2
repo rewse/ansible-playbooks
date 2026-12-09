@@ -1,0 +1,26 @@
+{{ ansible_managed | comment }}
+#
+# The second layer in front of a token the internet can guess at: DriveLens
+# slows a client down after ten failures in ten minutes, and this stops it.
+#
+# bantime, findtime and maxretry are left to jail.local in the fail2ban role, which
+# gives every jail here five attempts in ten minutes and an hour of ban.
+#
+# A device whose token was revoked elsewhere fails a few requests before the
+# app drops back to its setup screen, which can ban the owner's own address for
+# the hour; the cost is accepted for the same reason as in the other jails.
+#
+# backend has to be stated. jail.d/defaults-debian.conf from the package sets
+# systemd for every jail, and jail.d is read after jail.local, so a jail that
+# names a logpath without this reads the journal instead and monitors no file at
+# all.
+[drivelens]
+enabled = true
+backend = auto
+port = http,https
+# The firewall stops direct connections, and apache-deny stops requests that
+# arrive through CloudFront, whose edge servers the firewall cannot single out.
+action = %(action_)s
+         apache-deny
+filter = drivelens
+logpath = /var/log/apache2/other_vhosts_access.log

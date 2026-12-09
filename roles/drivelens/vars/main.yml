@@ -1,0 +1,30 @@
+---
+# The API holds no state of its own here; its tables live in the drivelens
+# schema of the TeslaMate database. This directory keeps the environment file,
+# the CA bundle, and the web app.
+drivelens_data_dir: /srv/drivelens
+
+# The upstream checkout both builds start from.
+drivelens_src_dir: /usr/local/src/drivelens
+
+# One directory per release of the web app, and current, the link Apache
+# serves.
+drivelens_web_dir: "{{ drivelens_data_dir }}/web"
+
+drivelens_hostname: drivelens.rewse.jp
+
+# Published on the loopback address only, so nothing off the host reaches it
+# except through the Apache vhost, which terminates TLS and logs the requests.
+drivelens_port: 8084
+
+# The TeslaMate database on Aurora, reached under the cluster name its
+# certificate carries so that sslmode=verify-full can check it.
+drivelens_database_host: rewse-pg.cluster-c8xun5aepybs.ap-northeast-1.rds.amazonaws.com
+drivelens_database_name: "{{ lookup('pipe', 'op read \"op://ansible/i74vs4gehmjlmmdldhixnun5ne/database\"') }}"
+drivelens_database_port: 5432
+drivelens_database_ca_checksum: sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b
+drivelens_database_ca_url: https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+
+drivelens_api_token: "{{ lookup('pipe', 'op read \"op://ansible/z4hi5brmoiai5qlnmuofolgigq/credential\"') }}"
+drivelens_database_password: "{{ lookup('pipe', 'op read \"op://ansible/i74vs4gehmjlmmdldhixnun5ne/password\"') }}"
+drivelens_database_username: "{{ lookup('pipe', 'op read \"op://ansible/i74vs4gehmjlmmdldhixnun5ne/username\"') }}"

@@ -34,6 +34,9 @@
     - role: docker
       tags:
         - docker
+    - role: drivelens
+      tags:
+        - drivelens
     - role: enecoq_data_fetcher
       tags:
         - enecoq_data_fetcher

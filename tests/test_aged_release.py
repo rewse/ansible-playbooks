@@ -557,6 +557,24 @@ def test_tag_prerelease_counts_as_published():
     assert resolve("github-tag:o/r", run) == {"version": "v0.9.1", "commit": "s"}
 
 
+def test_tag_prerelease_is_skipped_when_asked():
+    run = tag_run({"v1.0.0": "s10", "v0.9.0": "s9"}, {"v0.9.0": 30}, {"s9": "ahead"})
+    run.table[RELEASES] = [
+        [release("v1.0.0", 30, prerelease=True), release("v0.9.0", 30)]
+    ]
+    assert resolve("github-tag:o/r", run, prerelease=False) == {
+        "version": "v0.9.0",
+        "commit": "s9",
+    }
+
+
+def test_prerelease_applies_only_to_tags():
+    with pytest.raises(
+        AnsibleLookupError, match="prerelease applies only to github-tag:"
+    ):
+        resolve("github-release:o/r", FakeRun({}), prerelease=False)
+
+
 def test_tag_without_cooldown_needs_no_release():
     run = FakeRun(
         {
