@@ -34,12 +34,16 @@
     # any user's server. The app talks to its API on this origin, and MapLibre
     # fetches the style and tiles from OpenFreeMap, with OpenStreetMap's raster
     # tiles as a fallback. A navigation away from the page is not covered by
-    # any directive, and is visible to the user when it happens.
+    # any directive, and is visible to the user when it happens. WebRTC
+    # connections are not covered by any directive either; that and the
+    # navigation are risks accepted with the cooldown. DNS prefetching, which
+    # could carry data in host names, is turned off below.
     Header always set Content-Security-Policy "default-src 'self'; connect-src 'self' https://tiles.openfreemap.org https://tile.openstreetmap.org; img-src 'self' data: blob: https://tiles.openfreemap.org https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
     Header always set Referrer-Policy "no-referrer"
     Header always set Strict-Transport-Security "max-age=31536000"
     Header always set X-Content-Type-Options "nosniff"
+    Header always set X-DNS-Prefetch-Control "off"
     Header always set X-Frame-Options "DENY"
 
     ProxyPreserveHost on
@@ -59,13 +63,14 @@
     RequestHeader unset X-Forwarded-Host
     RequestHeader unset X-Real-IP
 
-    # mod_rewrite runs before mod_proxy maps the request. The app sends its
-    # token in a header rather than a cookie, so this only keeps another site,
-    # or a sibling *.rewse.jp page, from making writes that would count as
-    # failed sign-ins against the user's own address. A request without the
-    # header, from a client that is not a browser, passes.
+    # mod_rewrite runs before mod_proxy maps the request. The app calls its API
+    # from this origin with its token in a header, so a request to /api/ that
+    # another site, or a sibling *.rewse.jp page, makes the browser send is
+    # refused. Without this, an image tag elsewhere could send tokenless GETs
+    # whose 401s fail2ban counts, banning the user's own address from every
+    # vhost on this server. A request without the header, from a client that
+    # is not a browser, passes.
     RewriteEngine on
-    RewriteCond %{REQUEST_METHOD} !^(GET|HEAD|OPTIONS)$
     RewriteCond %{HTTP:Sec-Fetch-Site} ^(cross-site|same-site)$
     RewriteRule ^/api/ - [F]
 

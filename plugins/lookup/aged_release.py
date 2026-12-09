@@ -71,6 +71,14 @@ options:
         since a commit aged on a side branch would count as aged on the default
         branch once that side branch becomes the default."
       - "Rejected for oci: and github-release:, which follow no branch."
+  prerelease:
+    description:
+      - "For github-tag:, whether a release marked prerelease dates its tag.
+        With false, a tag whose release is a prerelease is never taken, even
+        when its name looks like a stable version."
+      - "Rejected for the other sources."
+    type: bool
+    default: true
   message:
     description:
       - Regular expression for github-commit: that the commit subject must match.
@@ -398,7 +406,7 @@ def _default_branch(repo, expected, run):
     return branch
 
 
-def _tag(repo, pattern, days, run, now, expected=None):
+def _tag(repo, pattern, days, run, now, expected=None, prerelease=True):
     tags = _pages(run, f"repos/{repo}/tags?per_page=100")
     shas = {t["name"]: t["commit"]["sha"] for t in tags}
     names = ordered(list(shas), pattern)
@@ -408,7 +416,7 @@ def _tag(repo, pattern, days, run, now, expected=None):
             if _parse_time(commit["commit"]["committer"]["date"]) <= now:
                 return {"version": name, "commit": shas[name]}
     else:
-        chosen = _aged_tag(repo, names, shas, days, run, now, expected)
+        chosen = _aged_tag(repo, names, shas, days, run, now, expected, prerelease)
         if chosen is not None:
             return {"version": chosen, "commit": shas[chosen]}
     raise AnsibleLookupError(
@@ -416,12 +424,14 @@ def _tag(repo, pattern, days, run, now, expected=None):
     )
 
 
-def _aged_tag(repo, names, shas, days, run, now, expected=None):
+def _aged_tag(repo, names, shas, days, run, now, expected=None, prerelease=True):
     """Return the newest tag whose release and commit are both days old."""
     published = {
         r["tag_name"]: _parse_time(r["published_at"])
         for r in _pages(run, f"repos/{repo}/releases?per_page=100")
-        if not r["draft"] and r.get("published_at")
+        if not r["draft"]
+        and r.get("published_at")
+        and (prerelease or not r.get("prerelease"))
     }
     branch = head = None
     for name in names:
@@ -517,6 +527,7 @@ def resolve(
     now: datetime,
     message: str | None = None,
     branch: str | None = None,
+    prerelease: bool = True,
 ) -> dict:
     kind, sep, source = term.partition(":")
     if not sep or not source:
@@ -525,13 +536,17 @@ def resolve(
         raise AnsibleLookupError(
             f"aged_release: {term}: branch applies only to github-tag: and github-commit:"
         )
+    if not prerelease and kind != "github-tag":
+        raise AnsibleLookupError(
+            f"aged_release: {term}: prerelease applies only to github-tag:"
+        )
     try:
         if kind == "oci":
             return _oci(source, pattern, days, platform, run, fetch, now)
         if kind == "github-release":
             return _release(source, pattern, days, asset, run, now)
         if kind == "github-tag":
-            return _tag(source, pattern, days, run, now, branch)
+            return _tag(source, pattern, days, run, now, branch, prerelease)
         if kind == "github-commit":
             return _commit(source, days, run, now, message, branch)
     except AnsibleLookupError:
@@ -615,9 +630,10 @@ class LookupModule(LookupBase):
         asset = kwargs.get("asset")
         message = kwargs.get("message")
         branch = kwargs.get("branch")
+        prerelease = bool(kwargs.get("prerelease", True))
         results = []
         for term in terms:
-            key = (term, pattern, days, platform, asset, message, branch)
+            key = (term, pattern, days, platform, asset, message, branch, prerelease)
             results.append(
                 _cached(
                     key,
@@ -632,6 +648,7 @@ class LookupModule(LookupBase):
                         now=_now(),
                         message=message,
                         branch=branch,
+                        prerelease=prerelease,
                     ),
                 )
             )

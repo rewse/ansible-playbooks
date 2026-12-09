@@ -129,6 +129,7 @@ class SourceTest(unittest.TestCase):
         text = task_text("source.yml")
         self.assertIn("'github-tag:zzflsxygod/drivelens'", text)
         self.assertIn("branch='main'", text)
+        self.assertIn("prerelease=false", text)
         self.assertNotIn("days=", text)
 
     def test_source_checks_out_the_resolved_commit(self):
@@ -397,6 +398,8 @@ class VhostTest(unittest.TestCase):
             "camera=(), microphone=(), geolocation=(), payment=()",
         )
         self.assertEqual(headers["X-Frame-Options"], "DENY")
+        # A prefetch carries data in DNS labels past connect-src.
+        self.assertEqual(headers["X-DNS-Prefetch-Control"], "off")
 
     def test_only_api_and_health_reach_the_api(self):
         self.assertEqual(
@@ -538,6 +541,24 @@ class VhostLiveTest(unittest.TestCase):
     def test_manifest_type(self):
         _, headers, _ = self.request("GET", "/manifest.webmanifest")
         self.assertEqual(headers["Content-Type"], "application/manifest+json")
+
+    def test_cross_site_api_reads_are_refused(self):
+        # A page elsewhere could otherwise make the browser send tokenless
+        # GETs whose 401s fail2ban counts against the user's own address.
+        before = len(self.seen)
+        for site in ("cross-site", "same-site"):
+            with self.subTest(site=site):
+                status, _, _ = self.request(
+                    "GET", "/api/cars", {"Sec-Fetch-Site": site}
+                )
+                self.assertEqual(status, 403)
+        self.assertEqual(len(self.seen), before)
+
+    def test_same_origin_api_reads_pass(self):
+        status, _, body = self.request(
+            "GET", "/api/cars", {"Sec-Fetch-Site": "same-origin"}
+        )
+        self.assertEqual((status, body), (404, b"backend"))
 
     def test_cross_site_api_writes_are_refused(self):
         before = len(self.seen)

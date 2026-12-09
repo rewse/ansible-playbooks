@@ -6,8 +6,9 @@
   ansible.builtin.set_fact:
     # A tag is taken only once its release and its commit on main are older
     # than the cooldown, so a release withdrawn or retagged upstream during
-    # the cooldown is never built.
-    __drivelens_source: "{{ lookup('aged_release', 'github-tag:zzflsxygod/drivelens', branch='main') }}"
+    # the cooldown is never built. A release marked prerelease is skipped even
+    # when its tag looks stable.
+    __drivelens_source: "{{ lookup('aged_release', 'github-tag:zzflsxygod/drivelens', branch='main', prerelease=false) }}"
 
 - name: source | Check out repository
   ansible.builtin.git:

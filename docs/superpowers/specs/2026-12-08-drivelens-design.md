@@ -9,7 +9,7 @@
 ## ゴール
 
 - 外出先のスマホから `https://drivelens.rewse.jp` を開き、DriveLens の全機能（走行、充電、旅程、月次レポート、バッテリー、通知）を使える。
-- ブラウザで動く DriveLens のコードが裏で行う通信（fetch、XHR、WebSocket、beacon、画像）は、fox と地図タイルのホストにしか届かない。ページ移動（`location.href`、`window.open`）による送信は CSP で止められないので受け入れる。この送信は画面がアプリの外へ移るので、目に見える形でしか起きない。
+- ブラウザで動く DriveLens のコードが裏で行う通信（fetch、XHR、WebSocket、beacon、画像）は、fox と地図タイルのホストにしか届かない。ページ移動（`location.href`、`window.open`）による送信は CSP で止められないので受け入れる。この送信は画面がアプリの外へ移るので、目に見える形でしか起きない。WebRTC の接続（STUN/TURN）もどの CSP の指示子でも止められず、目にも見えないが、cooldown で割り切る範囲として受け入れる。DNS のプリフェッチは `X-DNS-Prefetch-Control: off` で止める。
 - 上流の新しいリリースは、上流での公開から `supply_chain_cooldown_days` を過ぎてから fox に入る。待っている間に上流がタグを取り下げたり付け替えたりしたら、そのリリースは入らない。
 - 上流のコードは、fox のホスト上ではなくコンテナのビルドの中だけで動く。
 - drivelens-api は TeslaMate のテーブルのうち使うものしか読めず、TeslaMate のデータを書き換えられない。
