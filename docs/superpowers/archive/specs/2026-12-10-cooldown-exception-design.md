@@ -162,3 +162,14 @@ push と PR の作成はユーザーの確認を取ってから行う。
 - common-standards の節の見出しと置く位置、文言。
 - `aged_release` の内部の書き方（例外の読み込み、比較の場所、warning の文言）とテストの組み立て。テストは既存の `tests/test_aged_release.py` に足す。
 - AGENTS.md の文の書き直し方。上の表の「消す」「残す」の範囲は守る。
+
+## PR レビュー後の変更
+
+PR #108 の Pullfrog のレビューを受けて、ユーザーの承認のうえで 3 の設計を次のように変えた。
+
+- 例外は中身に固定する。要素に `content` キーを足し、キーは `content`、`evidence`、`source`、`until`、`version` の 5 つになる。`content` は、oci ならイメージの digest（`sha256:` と 64 桁の 16 進数）、github-release ならアセットの `digest`（同じ形式）、github-tag ならコミットの SHA（40 桁の 16 進数）である。解決した中身が `content` と一致したときだけ例外が効き、違えば通常のクールダウンに戻る。アセットを指定しない github-release は中身で識別できないので、例外は効かない。
+- github-tag の例外が飛ばすのは経過時間の確認（リリースの公開時刻と、コミットが既定ブランチに載ってからの時刻）だけである。既定ブランチの照合（`branch`）と prerelease の方針（`prerelease=false`）は残す。
+- `source` の種類が `oci:`、`github-release:`、`github-tag:` 以外の要素は、どの term を引いたときでも lookup を失敗させる。github-commit も同じで、その term を引いたときに限らない。
+- `until` は暦として正しい日付であることも確かめる。
+- warning は、例外で解決したので経過時間を確かめなかったことを伝え、`content`、`evidence`、`until` を出す。
+- 今回の Node.js の証拠は、即時更新の文言（"Make sure to update to 26.15.0, 24.24.0, or 22.24.0 today."）がある公式アカウントの投稿 https://x.com/nodejs/status/2130689676541309307 にする。nodejs.org のブログは「Updates are now available」までで、即時更新を求めていない。

@@ -458,3 +458,97 @@ Run: Mac で `node -v`
 Expected: `v26.15.0`
 Run: Ubuntu の各ホストで `node -v`
 Expected: `v24.24.0`
+
+### Task 8: 例外を中身に固定する（PR #108 のレビュー後に追加）
+
+設計書の「PR レビュー後の変更」を実装する。Task 1 と 2 の `frozenset` の `exempt` を、バージョンから中身への対応に置き換える。
+
+**Files:**
+- Modify: `plugins/lookup/aged_release.py`（`parse_exceptions`、`select`、`_oci`、`_release`、`_tag`、`_aged_tag`、`resolve`、`LookupModule.run`、`DOCUMENTATION`）
+- Modify: `inventory/group_vars/all/site.yml`、`AGENTS.md`
+- Test: `tests/test_aged_release.py`
+
+**Interfaces:**
+- Produces:
+  - `parse_exceptions(entries: object, term: str, now: datetime) -> tuple[dict[str, str], ...]`: キーはちょうど `{"content", "evidence", "source", "until", "version"}`。`source` の種類が `oci`、`github-release`、`github-tag` でない要素、`content` が種類ごとの形式（oci と github-release は `^sha256:[0-9a-f]{64}$`、github-tag は `^[0-9a-f]{40}$`）でない要素、`until` が暦にない日付の要素は、term に関係なく `AnsibleLookupError`。
+  - `select(candidates, pattern, days, now, exempt: Mapping[str, str] = {}) -> dict`: 候補の `content` が `exempt[version]` と一致したときだけ aged とみなす。
+  - `resolve(term, *, ..., exempt: Mapping[str, str] = {}) -> dict`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+既存の例外のテストの `frozenset({...})` を `{version: content}` に置き換え、`EXCEPTION` に `"content": NEW_DIGEST`（`"sha256:" + "a" * 64`）を足し、`node_run()` の `24.24.0-bookworm-slim` の digest を `NEW_DIGEST` にする。次のテストを足す。
+
+```python
+def test_oci_keeps_the_cooldown_for_another_digest_under_the_exempt_tag():
+    run = node_run()
+    run.table[hub("library", "node", "24.24.0-bookworm-slim")] = {
+        "digest": NEW_DIGEST,
+        "tag_last_pushed": iso(0),
+    }
+    result = resolve(
+        "oci:docker.io/library/node",
+        run,
+        pattern=NODE_PATTERN,
+        exempt={"24.24.0-bookworm-slim": "sha256:" + "b" * 64},
+    )
+    assert result["version"] == "24.23.0-bookworm-slim"
+
+
+def test_release_exception_needs_the_asset_digest():
+    asset = {"name": "a.js", "digest": NEW_DIGEST, "updated_at": iso(0),
+             "browser_download_url": "https://example.com/a.js"}
+    old = dict(asset, digest="sha256:" + "c" * 64, updated_at=iso(30))
+    run = FakeRun({RELEASES: [[release("v1.1.0", 0, assets=[asset]),
+                               release("v1.0.0", 30, assets=[old])]]})
+    exempt = {"v1.1.0": NEW_DIGEST}
+    assert resolve("github-release:o/r", run, asset="a.js", exempt=exempt)["version"] == "v1.1.0"
+    other = {"v1.1.0": "sha256:" + "b" * 64}
+    assert resolve("github-release:o/r", run, asset="a.js", exempt=other)["version"] == "v1.0.0"
+    assert resolve("github-release:o/r", run, exempt=exempt)["version"] == "v1.0.0"
+
+
+def test_tag_keeps_the_cooldown_for_another_commit_under_the_exempt_tag():
+    run = tag_run({"v1.1.0": "s11", "v1.0.0": "s10"}, {"v1.1.0": 0, "v1.0.0": 30}, {"s10": "ahead"})
+    assert resolve("github-tag:o/r", run, exempt={"v1.1.0": "moved"})["version"] == "v1.0.0"
+
+
+def test_tag_exception_keeps_the_expected_default_branch():
+    run = tag_run({"v1.1.0": "s11"}, {"v1.1.0": 0}, {})
+    with pytest.raises(AnsibleLookupError, match="default branch"):
+        resolve("github-tag:o/r", run, branch="master", exempt={"v1.1.0": "s11"})
+
+
+def test_tag_exception_keeps_the_prerelease_policy():
+    run = tag_run({"v1.1.0": "s11", "v1.0.0": "s10"}, {}, {"s10": "ahead"})
+    run.table[RELEASES] = [[release("v1.1.0", 0, prerelease=True), release("v1.0.0", 30)]]
+    result = resolve("github-tag:o/r", run, prerelease=False, exempt={"v1.1.0": "s11"})
+    assert result["version"] == "v1.0.0"
+```
+
+`test_parse_exceptions_rejects_malformed_entries` の引数に、`content` の欠けた要素、oci で `content="sha256:short"`、`source="github-tag:o/r"` で `content=NEW_DIGEST`、`until="2026-02-30"`、`source="foo:bar"` を足す。`test_parse_exceptions_rejects_commits` は、github-commit の要素を `oci:docker.io/library/node` の term で引いても失敗することを確かめる形に変える。
+
+- [ ] **Step 2: テストが失敗することを確かめる**
+
+Run: `uv run --with pytest --with ansible-core pytest tests/test_aged_release.py -q`
+Expected: FAIL。新しいテストと `content` を足した既存のテストが落ちる。
+
+- [ ] **Step 3: 実装する**
+
+`_release` は候補に `"content": item.get("digest") if item else None` を持たせる。`_oci` は `exempt.get(tag) == meta["Digest"]` のときだけ返す。`_aged_tag` は、例外のタグの SHA が `exempt[name]` と一致し、`prerelease=false` のときにそのタグのリリースが prerelease でなければ、`_default_branch(repo, expected, run)` を通したうえで返す。キャッシュのキーは `tuple(sorted(exempt.items()))`。warning は「例外で解決したので経過時間を確かめていない」ことと `content`、`evidence`、`until` を出す。
+
+- [ ] **Step 4: inventory と AGENTS.md を更新する**
+
+Node.js の要素に `content: sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8` を足し、`evidence` を `https://x.com/nodejs/status/2130689676541309307` にする。AGENTS.md の項目に `content` を足す。
+
+- [ ] **Step 5: 検証する**
+
+Run: `uv run --with pytest --with ansible-core pytest tests -q && uvx --with pre-commit-uv==4.3.0 pre-commit@4.6.2 run --all-files`
+Expected: テストはすべて通り（Darwin 専用のものは skip）、hooks はすべて Passed。
+
+- [ ] **Step 6: コミットして push する**
+
+```bash
+git add -A plugins inventory AGENTS.md tests docs
+git commit -m "fix(aged_release): pin cooldown exceptions to the approved content"
+git push
+```
