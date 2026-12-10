@@ -48,6 +48,14 @@ description:
     it, so an older image newly given a matching tag is aged from its build.
   - With O(days=0), for sources this account owns, the newest version is taken
     without asking for those times.
+  - The variable C(supply_chain_cooldown_exceptions) lists versions to adopt
+    before the cooldown, each as a dictionary with exactly the string keys
+    C(evidence) (an https URL of the vendor's update-now notice), C(source)
+    (the term, compared exactly), and C(version) (the tag, compared exactly).
+    A listed version counts as aged whatever its age, a newer aged version is
+    still preferred, and adopting one through an exception logs a warning
+    with its evidence. A malformed entry, or an entry for a C(github-commit)
+    source, fails the lookup.
   - Runs on the controller with C(skopeo) and C(gh). Ageing a ghcr.io image
     needs the read:packages scope on the gh token.
 options:
@@ -163,10 +171,21 @@ def ordered(versions: list[str], pattern: str) -> list[str]:
     )
 
 
-def select(candidates: list[dict], pattern: str, days: int, now: datetime) -> dict:
-    """Return the newest candidate matching the pattern and at least days old."""
+def select(
+    candidates: list[dict],
+    pattern: str,
+    days: int,
+    now: datetime,
+    exempt: frozenset[str] = frozenset(),
+) -> dict:
+    """Return the newest candidate matching the pattern and at least days old.
+
+    A version in exempt counts as old enough whatever its age.
+    """
     by_version = {c["version"]: c for c in candidates}
     for version in ordered(list(by_version), pattern):
+        if version in exempt:
+            return by_version[version]
         if now - by_version[version]["published"] >= timedelta(days=days):
             return by_version[version]
     raise AnsibleLookupError(
@@ -288,7 +307,7 @@ def _push_times(repo, run, fetch):
     )
 
 
-def _oci(repo, pattern, days, platform, run, fetch, now):
+def _oci(repo, pattern, days, platform, run, fetch, now, exempt=frozenset()):
     os_name, _, arch = (platform or "linux/amd64").partition("/")
     tags = _json(run, ["skopeo", "list-tags", f"docker://{repo}"])["Tags"]
     pushed = None if days == 0 else _push_times(repo, run, fetch)
@@ -306,6 +325,8 @@ def _oci(repo, pattern, days, platform, run, fetch, now):
                 f"docker://{repo}:{tag}",
             ],
         )
+        if tag in exempt:
+            return {"version": tag, "ref": f"{repo}:{tag}@{meta['Digest']}"}
         if pushed is None:
             created = _parse_time(meta["Created"])
             if created < _EARLIEST_CREATED:
@@ -332,7 +353,7 @@ def _find_asset(assets, asset, version):
     return next((item for item in assets if item["name"] in names), None)
 
 
-def _release(repo, pattern, days, asset, run, now):
+def _release(repo, pattern, days, asset, run, now, exempt=frozenset()):
     releases = _pages(run, f"repos/{repo}/releases?per_page=100")
     candidates = []
     for r in releases:
@@ -351,7 +372,7 @@ def _release(repo, pattern, days, asset, run, now):
             {"version": r["tag_name"], "published": published, "asset": item}
         )
     try:
-        chosen = select(candidates, pattern, days, now)
+        chosen = select(candidates, pattern, days, now, exempt)
     except AnsibleLookupError as exc:
         raise AnsibleLookupError(f"{repo}: {exc}") from exc
     if asset is None:
@@ -406,7 +427,9 @@ def _default_branch(repo, expected, run):
     return branch
 
 
-def _tag(repo, pattern, days, run, now, expected=None, prerelease=True):
+def _tag(
+    repo, pattern, days, run, now, expected=None, prerelease=True, exempt=frozenset()
+):
     tags = _pages(run, f"repos/{repo}/tags?per_page=100")
     shas = {t["name"]: t["commit"]["sha"] for t in tags}
     names = ordered(list(shas), pattern)
@@ -416,7 +439,9 @@ def _tag(repo, pattern, days, run, now, expected=None, prerelease=True):
             if _parse_time(commit["commit"]["committer"]["date"]) <= now:
                 return {"version": name, "commit": shas[name]}
     else:
-        chosen = _aged_tag(repo, names, shas, days, run, now, expected, prerelease)
+        chosen = _aged_tag(
+            repo, names, shas, days, run, now, expected, prerelease, exempt
+        )
         if chosen is not None:
             return {"version": chosen, "commit": shas[chosen]}
     raise AnsibleLookupError(
@@ -424,8 +449,21 @@ def _tag(repo, pattern, days, run, now, expected=None, prerelease=True):
     )
 
 
-def _aged_tag(repo, names, shas, days, run, now, expected=None, prerelease=True):
-    """Return the newest tag whose release and commit are both days old."""
+def _aged_tag(
+    repo,
+    names,
+    shas,
+    days,
+    run,
+    now,
+    expected=None,
+    prerelease=True,
+    exempt=frozenset(),
+):
+    """Return the newest tag whose release and commit are both days old.
+
+    A tag in exempt is returned without either check.
+    """
     published = {
         r["tag_name"]: _parse_time(r["published_at"])
         for r in _pages(run, f"repos/{repo}/releases?per_page=100")
@@ -435,6 +473,8 @@ def _aged_tag(repo, names, shas, days, run, now, expected=None, prerelease=True)
     }
     branch = head = None
     for name in names:
+        if name in exempt:
+            return name
         if name not in published:
             # Without a release GitHub records no time to age the tag by, so
             # it is never taken; an older tag with a release may still be.
@@ -528,6 +568,7 @@ def resolve(
     message: str | None = None,
     branch: str | None = None,
     prerelease: bool = True,
+    exempt: frozenset[str] = frozenset(),
 ) -> dict:
     kind, sep, source = term.partition(":")
     if not sep or not source:
@@ -542,11 +583,11 @@ def resolve(
         )
     try:
         if kind == "oci":
-            return _oci(source, pattern, days, platform, run, fetch, now)
+            return _oci(source, pattern, days, platform, run, fetch, now, exempt)
         if kind == "github-release":
-            return _release(source, pattern, days, asset, run, now)
+            return _release(source, pattern, days, asset, run, now, exempt)
         if kind == "github-tag":
-            return _tag(source, pattern, days, run, now, branch, prerelease)
+            return _tag(source, pattern, days, run, now, branch, prerelease, exempt)
         if kind == "github-commit":
             return _commit(source, days, run, now, message, branch)
     except AnsibleLookupError:
@@ -614,6 +655,43 @@ def _cached(key: tuple, compute: Callable[[], dict]) -> dict:
     return result
 
 
+_EXCEPTION_KEYS = frozenset({"evidence", "source", "version"})
+_EXCEPTIONS_ERROR = "aged_release: supply_chain_cooldown_exceptions: "
+
+
+def parse_exceptions(entries: object, term: str) -> tuple[dict[str, str], ...]:
+    """Validate every cooldown exception and return those for term.
+
+    Every entry is checked, not only the matching ones, so a typo in any entry
+    fails the run instead of silently leaving the cooldown in place.
+    """
+    if entries is None:
+        return ()
+    if not isinstance(entries, list):
+        raise AnsibleLookupError(f"{_EXCEPTIONS_ERROR}expected a list")
+    for entry in entries:
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != _EXCEPTION_KEYS
+            or not all(isinstance(value, str) for value in entry.values())
+        ):
+            raise AnsibleLookupError(
+                f"{_EXCEPTIONS_ERROR}{entry!r} needs exactly the string keys "
+                "evidence, source, and version"
+            )
+        if not entry["evidence"].startswith("https://"):
+            raise AnsibleLookupError(
+                f"{_EXCEPTIONS_ERROR}evidence {entry['evidence']!r} is not an https URL"
+            )
+    matching = tuple(entry for entry in entries if entry["source"] == term)
+    if matching and term.startswith("github-commit:"):
+        # A commit has no version name to pin an exception to.
+        raise AnsibleLookupError(
+            f"{_EXCEPTIONS_ERROR}{term}: github-commit sources cannot have exceptions"
+        )
+    return matching
+
+
 class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):  # pyright: ignore[reportIncompatibleMethodOverride]  ansible-core leaves LookupBase.run unannotated, so its return type is inferred as None
         variables = variables or {}
@@ -633,23 +711,44 @@ class LookupModule(LookupBase):
         prerelease = bool(kwargs.get("prerelease", True))
         results = []
         for term in terms:
-            key = (term, pattern, days, platform, asset, message, branch, prerelease)
-            results.append(
-                _cached(
-                    key,
-                    lambda term=term: resolve(
-                        term,
-                        pattern=pattern,
-                        days=days,
-                        platform=platform,
-                        asset=asset,
-                        run=_run,
-                        fetch=_fetch,
-                        now=_now(),
-                        message=message,
-                        branch=branch,
-                        prerelease=prerelease,
-                    ),
-                )
+            exceptions = parse_exceptions(
+                variables.get("supply_chain_cooldown_exceptions"), term
             )
+            exempt = frozenset(entry["version"] for entry in exceptions)
+            key = (
+                term,
+                pattern,
+                days,
+                platform,
+                asset,
+                message,
+                branch,
+                prerelease,
+                tuple(sorted(exempt)),
+            )
+            result = _cached(
+                key,
+                lambda term=term, exempt=exempt: resolve(
+                    term,
+                    pattern=pattern,
+                    days=days,
+                    platform=platform,
+                    asset=asset,
+                    run=_run,
+                    fetch=_fetch,
+                    now=_now(),
+                    message=message,
+                    branch=branch,
+                    prerelease=prerelease,
+                    exempt=exempt,
+                ),
+            )
+            version = result.get("version")
+            if days > 0 and version in exempt:
+                entry = next(e for e in exceptions if e["version"] == version)
+                _display.warning(
+                    f"aged_release: {term} {version} adopted before the "
+                    f"{days}-day cooldown under the exception {entry['evidence']}"
+                )
+            results.append(result)
         return results

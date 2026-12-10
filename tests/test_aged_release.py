@@ -1015,3 +1015,187 @@ def test_documentation_is_valid_yaml():
     # one whose documentation is not YAML.
     options = yaml.safe_load(aged_release.DOCUMENTATION)["options"]
     assert "branch" in options
+
+
+EXCEPTION = {
+    "evidence": "https://example.com/advisory",
+    "source": "oci:docker.io/library/node",
+    "version": "24.24.0-bookworm-slim",
+}
+NODE_PATTERN = r"^24\.\d+\.\d+-bookworm-slim$"
+
+
+def test_select_takes_an_exempt_version_before_the_cooldown():
+    candidates = [
+        {"version": "1.2.0", "published": ago(0)},
+        {"version": "1.1.0", "published": ago(5)},
+    ]
+    chosen = aged_release.select(
+        candidates, aged_release.DEFAULT_PATTERN, 4, NOW, frozenset({"1.2.0"})
+    )
+    assert chosen["version"] == "1.2.0"
+
+
+def test_select_prefers_a_newer_aged_version_over_the_exempt_one():
+    candidates = [
+        {"version": "1.3.0", "published": ago(5)},
+        {"version": "1.2.0", "published": ago(9)},
+    ]
+    chosen = aged_release.select(
+        candidates, aged_release.DEFAULT_PATTERN, 4, NOW, frozenset({"1.2.0"})
+    )
+    assert chosen["version"] == "1.3.0"
+
+
+def test_select_exempt_version_still_needs_the_pattern():
+    candidates = [
+        {"version": "2.0.0-beta", "published": ago(0)},
+        {"version": "1.9.0", "published": ago(10)},
+    ]
+    chosen = aged_release.select(
+        candidates, r"^\d+\.\d+\.\d+$", 4, NOW, frozenset({"2.0.0-beta"})
+    )
+    assert chosen["version"] == "1.9.0"
+
+
+def node_run():
+    tags = ["24.23.0-bookworm-slim", "24.24.0-bookworm-slim"]
+    return FakeRun(
+        {
+            "skopeo list-tags docker://docker.io/library/node": {"Tags": tags},
+            inspect("docker.io/library/node:24.24.0-bookworm-slim"): {
+                "Created": iso(0),
+                "Digest": "sha256:new",
+            },
+            inspect("docker.io/library/node:24.23.0-bookworm-slim"): {
+                "Created": iso(30),
+                "Digest": "sha256:old",
+            },
+            hub("library", "node", "24.23.0-bookworm-slim"): {
+                "digest": "sha256:old",
+                "tag_last_pushed": iso(30),
+            },
+        }
+    )
+
+
+def test_oci_takes_an_exempt_tag_without_its_push_time():
+    # The table has no Docker Hub entry for the exempt tag, so reading its
+    # push time fails the test.
+    result = resolve(
+        "oci:docker.io/library/node",
+        node_run(),
+        pattern=NODE_PATTERN,
+        exempt=frozenset({"24.24.0-bookworm-slim"}),
+    )
+    assert result == {
+        "version": "24.24.0-bookworm-slim",
+        "ref": "docker.io/library/node:24.24.0-bookworm-slim@sha256:new",
+    }
+
+
+def test_oci_without_exception_keeps_the_cooldown():
+    run = node_run()
+    run.table[hub("library", "node", "24.24.0-bookworm-slim")] = {
+        "digest": "sha256:new",
+        "tag_last_pushed": iso(0),
+    }
+    result = resolve("oci:docker.io/library/node", run, pattern=NODE_PATTERN)
+    assert result["version"] == "24.23.0-bookworm-slim"
+
+
+def test_release_takes_an_exempt_tag_before_the_cooldown():
+    run = FakeRun({RELEASES: [[release("v1.1.0", 0), release("v1.0.0", 30)]]})
+    result = resolve("github-release:o/r", run, exempt=frozenset({"v1.1.0"}))
+    assert result["version"] == "v1.1.0"
+
+
+def test_tag_takes_an_exempt_tag_without_the_branch_checks():
+    # No compare entry exists for s11, so checking its branch fails the test.
+    run = tag_run(
+        {"v1.1.0": "s11", "v1.0.0": "s10"},
+        {"v1.1.0": 0, "v1.0.0": 30},
+        {"s10": "ahead"},
+    )
+    result = resolve("github-tag:o/r", run, exempt=frozenset({"v1.1.0"}))
+    assert result == {"version": "v1.1.0", "commit": "s11"}
+
+
+def test_tag_takes_an_exempt_tag_without_a_release():
+    run = tag_run({"v1.1.0": "s11", "v1.0.0": "s10"}, {"v1.0.0": 30}, {"s10": "ahead"})
+    result = resolve("github-tag:o/r", run, exempt=frozenset({"v1.1.0"}))
+    assert result == {"version": "v1.1.0", "commit": "s11"}
+
+
+def test_parse_exceptions_returns_the_entries_for_the_term():
+    other = dict(EXCEPTION, source="oci:docker.io/library/python")
+    assert aged_release.parse_exceptions(
+        [EXCEPTION, other], "oci:docker.io/library/node"
+    ) == (EXCEPTION,)
+    assert aged_release.parse_exceptions(None, "oci:docker.io/library/node") == ()
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        EXCEPTION,
+        ["24.24.0"],
+        [
+            {
+                "evidence": EXCEPTION["evidence"],
+                "source": EXCEPTION["source"],
+                "verison": "x",
+            }
+        ],
+        [dict(EXCEPTION, note="extra")],
+        [dict(EXCEPTION, version=24)],
+        [dict(EXCEPTION, evidence="http://example.com/advisory")],
+    ],
+)
+def test_parse_exceptions_rejects_malformed_entries(entries):
+    with pytest.raises(AnsibleLookupError, match="supply_chain_cooldown_exceptions"):
+        aged_release.parse_exceptions(entries, "oci:docker.io/library/node")
+
+
+def test_parse_exceptions_rejects_commits():
+    entry = dict(EXCEPTION, source="github-commit:o/r", version="abc")
+    with pytest.raises(AnsibleLookupError, match="github-commit"):
+        aged_release.parse_exceptions([entry], "github-commit:o/r")
+
+
+def lookup_node(monkeypatch, tmp_path, run, exceptions):
+    monkeypatch.setattr(aged_release, "_run", run)
+    monkeypatch.setattr(aged_release, "_fetch", run)
+    monkeypatch.setattr(aged_release, "_now", lambda: NOW)
+    monkeypatch.setattr(aged_release, "_cache_path", lambda: tmp_path / "cache.json")
+    variables = {
+        "supply_chain_cooldown_days": 4,
+        "supply_chain_cooldown_exceptions": exceptions,
+    }
+    return aged_release.LookupModule().run(
+        ["oci:docker.io/library/node"], variables, pattern=NODE_PATTERN
+    )
+
+
+def test_lookup_warns_when_an_exception_picks_the_version(monkeypatch, tmp_path):
+    warnings = []
+    monkeypatch.setattr(aged_release._display, "warning", warnings.append)
+    aged_release._CACHE.clear()
+    result = lookup_node(monkeypatch, tmp_path, node_run(), [EXCEPTION])
+    assert result[0]["version"] == "24.24.0-bookworm-slim"
+    assert len(warnings) == 1
+    for value in EXCEPTION.values():
+        assert value in warnings[0]
+
+
+def test_exceptions_are_part_of_the_cache_key(monkeypatch, tmp_path):
+    run = node_run()
+    run.table[hub("library", "node", "24.24.0-bookworm-slim")] = {
+        "digest": "sha256:new",
+        "tag_last_pushed": iso(0),
+    }
+    aged_release._CACHE.clear()
+    with_exception = lookup_node(monkeypatch, tmp_path, run, [EXCEPTION])
+    without = lookup_node(monkeypatch, tmp_path, run, [])
+    assert with_exception[0]["version"] == "24.24.0-bookworm-slim"
+    assert without[0]["version"] == "24.23.0-bookworm-slim"
