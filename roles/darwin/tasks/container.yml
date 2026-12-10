@@ -1,0 +1,121 @@
+---
+# Apple's README installs container from the signed package on its GitHub
+# releases. The Homebrew formula is an ad hoc signed build, so macOS treats each
+# binary as a separate app: container-core-images, which reads registry
+# credentials, is refused the keychain item that container registry login
+# wrote (-25308). The signed binaries share one Team ID, so the item stays
+# readable by both, also across updates.
+- name: container | Resolve aged release
+  ansible.builtin.set_fact:
+    __darwin_container: "{{ lookup('aged_release', 'github-release:apple/container', asset='container-{version}-installer-signed.pkg') }}"
+
+- name: container | Download installer
+  ansible.builtin.get_url:
+    url: "{{ __darwin_container.url }}"
+    dest: "{{ ansible_facts['env']['HOME'] }}/Library/Caches/{{ __darwin_container.url | basename }}"
+    mode: "0644"
+    checksum: "{{ __darwin_container.checksum }}"
+
+# No module reads installer receipts; pkgutil does, and exits 1 when the
+# package was never installed.
+- name: container | Check installed version
+  ansible.builtin.command:
+    argv:
+      - pkgutil
+      - --pkg-info
+      - com.apple.container-installer
+  register: __darwin_container_receipt
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: container | Read installed version
+  ansible.builtin.set_fact:
+    __darwin_container_installed: "{{ __darwin_container_receipt.stdout_lines | select('match', 'version: ') | map('regex_replace', '^version: ', '') | first | default('') }}"
+
+# The README requires stopping container before an update. No module manages
+# it, so its own CLI is called; status exits nonzero when it is not running.
+- name: container | Check service
+  ansible.builtin.command:
+    argv:
+      - container
+      - system
+      - status
+  register: __darwin_container_service
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: __darwin_container_installed != __darwin_container.version
+
+# The container on PATH is the one running, which is the Homebrew build until
+# that formula is removed below.
+- name: container | Stop service
+  ansible.builtin.command:
+    argv:
+      - container
+      - system
+      - stop
+  changed_when: true
+  when:
+    - __darwin_container_installed != __darwin_container.version
+    - __darwin_container_service.rc == 0
+    - not ansible_check_mode
+
+# The package writes to /usr/local, so installer needs root. It runs only when
+# the version differs, so a run with nothing to update does not ask for the
+# become password; run the playbook with -K when a new release is installed.
+- name: container | Install package
+  ansible.builtin.command:
+    argv:
+      - installer
+      - -pkg
+      - "{{ ansible_facts['env']['HOME'] }}/Library/Caches/{{ __darwin_container.url | basename }}"
+      - -target
+      - /
+  become: true
+  changed_when: true
+  when:
+    - __darwin_container_installed != __darwin_container.version
+    - not ansible_check_mode
+
+# The absolute path starts the signed build while the Homebrew one is still
+# ahead of /usr/local/bin on PATH.
+- name: container | Start service
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/container
+      - system
+      - start
+  changed_when: true
+  when:
+    - __darwin_container_installed != __darwin_container.version
+    - __darwin_container_service.rc == 0
+    - not ansible_check_mode
+
+- name: container | Report installation deferred in check mode
+  ansible.builtin.debug:
+    msg: The package is not downloaded in check mode, so it is not installed.
+    verbosity: 0
+  when: ansible_check_mode
+
+- name: container | Find older installers
+  ansible.builtin.find:
+    paths: "{{ ansible_facts['env']['HOME'] }}/Library/Caches"
+    patterns: container-*-installer-signed.pkg
+    excludes: "{{ __darwin_container.url | basename }}"
+  register: __darwin_container_old_installers
+
+- name: container | Remove older installers
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ __darwin_container_old_installers.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# Delete this task once every Mac has converged.
+- name: container | Remove Homebrew formula
+  community.general.homebrew:
+    name: container
+    state: absent
+    update_homebrew: false
