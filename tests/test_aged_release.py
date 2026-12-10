@@ -1199,3 +1199,14 @@ def test_exceptions_are_part_of_the_cache_key(monkeypatch, tmp_path):
     without = lookup_node(monkeypatch, tmp_path, run, [])
     assert with_exception[0]["version"] == "24.24.0-bookworm-slim"
     assert without[0]["version"] == "24.23.0-bookworm-slim"
+
+
+def test_inventory_cooldown_exceptions_are_valid():
+    site = (
+        pathlib.Path(__file__).resolve().parents[1]
+        / "inventory/group_vars/all/site.yml"
+    )
+    entries = yaml.safe_load(site.read_text())["supply_chain_cooldown_exceptions"]
+    assert isinstance(entries, list)
+    for entry in entries:
+        assert aged_release.parse_exceptions(entries, entry["source"])

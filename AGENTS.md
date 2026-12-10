@@ -8,6 +8,7 @@
 
 - Upgrade OS package managers (apt, brew) and their official repositories to the latest version on every run, in the OS role's final `upgrade.yml`.
 - Resolve third-party container images, GitHub releases, git repositories, and Home Assistant custom components at run time with the `aged_release` lookup, which returns the newest release published at least `supply_chain_cooldown_days` days ago. Pin the result by content: an image as `tag@digest`, a release asset by its sha256 when the release publishes one, and a checkout by commit SHA.
+- Add an entry to `supply_chain_cooldown_exceptions` only when the vendor officially asks users to update to a fix release now, with the `source` term, the `version` tag, and the notice's URL as `evidence`. The lookup then adopts that version without waiting for the cooldown and logs a warning. Remove the entry once the version is older than the cooldown.
 - Track release tags rather than branches; for a repository without tags, use `github-commit:` for the newest commit that old. Pass the repository's default branch as `branch` to every `github-tag:` and `github-commit:` lookup, so the lookup fails instead of following a renamed or switched default branch.
 - Track the default branch of repositories and images owned by this account without a cooldown (`days=0`).
 - Treat a repository or image of this account that only rebuilds third-party source unchanged as third-party, and resolve it with the cooldown.
@@ -99,7 +100,7 @@ Use only these tags, written as an indented YAML list:
 | `inventory/group_vars/all/site.yml` | Site-wide shared values |
 
 - Prefix every variable a role defines with the role name. Prefix `register` and `set_fact` results with `__<role>_`.
-- Only these shared values in `inventory/group_vars/all/site.yml` go without a prefix: `admin_email`, `admin_user`, `networks`, `supply_chain_cooldown_days`, and `supply_chain_cooldown_environment`. Give a new shared value a specific name (`local_network`, not `local`) and add it here.
+- Only these shared values in `inventory/group_vars/all/site.yml` go without a prefix: `admin_email`, `admin_user`, `networks`, `supply_chain_cooldown_days`, `supply_chain_cooldown_environment`, and `supply_chain_cooldown_exceptions`. Give a new shared value a specific name (`local_network`, not `local`) and add it here.
 - Put a Secret Reference in the role's `vars/main.yml` when it is the same on every host and in the inventory when it differs.
 - Do not use play vars, `include_vars` outside `set_vars.yml`, or extra vars for desired state.
 
