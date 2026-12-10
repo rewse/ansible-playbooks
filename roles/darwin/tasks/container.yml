@@ -33,12 +33,21 @@
   ansible.builtin.set_fact:
     __darwin_container_installed: "{{ __darwin_container_receipt.stdout_lines | select('match', 'version: ') | map('regex_replace', '^version: ', '') | first | default('') }}"
 
+# The service is probed and stopped with the CLI of the build that is installed.
+# youth's chezmoi wrapper on PATH already points at the signed CLI, which does
+# not exist yet while the Homebrew build still runs, so status through it fails
+# and the Homebrew service would be left running when its formula is removed.
+- name: container | Select installed CLI
+  ansible.builtin.set_fact:
+    __darwin_container_cli: "{{ (__darwin_container_installed | length > 0) | ternary('/usr/local/bin/container', '/opt/homebrew/bin/container') }}"
+
 # The README requires stopping container before an update. No module manages
-# it, so its own CLI is called; status exits nonzero when it is not running.
+# it, so its own CLI is called; status exits nonzero when it is not running,
+# and the command fails the same way on a Mac with neither build installed.
 - name: container | Check service
   ansible.builtin.command:
     argv:
-      - container
+      - "{{ __darwin_container_cli }}"
       - system
       - status
   register: __darwin_container_service
@@ -57,12 +66,10 @@
     - __darwin_container_installed != __darwin_container.version
     - not ansible_check_mode
 
-# The container on PATH is the one running, which is the Homebrew build until
-# that formula is removed below.
 - name: container | Stop service
   ansible.builtin.command:
     argv:
-      - container
+      - "{{ __darwin_container_cli }}"
       - system
       - stop
   changed_when: true

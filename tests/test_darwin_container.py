@@ -5,11 +5,19 @@ import pathlib
 import unittest
 
 import yaml
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar
+from ansible.template import trust_as_template
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROLE = REPO_ROOT / "roles" / "darwin"
 
 VERSION_DIFFERS = "__darwin_container_installed != __darwin_container.version"
+
+
+def render(expression: str, variables: dict) -> str:
+    templar = Templar(loader=DataLoader(), variables=variables)
+    return templar.template(trust_as_template(expression))
 
 
 def tasks() -> list[dict]:
@@ -106,7 +114,8 @@ class ContainerTest(unittest.TestCase):
     def test_service_is_stopped_only_when_it_was_running(self):
         check = task("container | Check service")
         self.assertEqual(
-            check["ansible.builtin.command"]["argv"], ["container", "system", "status"]
+            check["ansible.builtin.command"]["argv"],
+            ["{{ __darwin_container_cli }}", "system", "status"],
         )
         self.assertIs(check["failed_when"], False)
         self.assertIs(check["check_mode"], False)
@@ -116,11 +125,36 @@ class ContainerTest(unittest.TestCase):
         # the rc of a skipped task.
         self.assertEqual(stop["when"][0], VERSION_DIFFERS)
         self.assertEqual(
-            stop["ansible.builtin.command"]["argv"], ["container", "system", "stop"]
+            stop["ansible.builtin.command"]["argv"],
+            ["{{ __darwin_container_cli }}", "system", "stop"],
         )
         self.assertNotIn(
             "__darwin_container_service",
             when_text(task("container | Install package")),
+        )
+
+    # youth's wrapper on PATH points at the signed CLI, which does not exist
+    # yet on a Mac that still runs the Homebrew build; status through it fails
+    # and the running Homebrew service would never be stopped.
+    def test_service_is_probed_with_the_installed_build(self):
+        fact = task("container | Select installed CLI")["ansible.builtin.set_fact"]
+        expression = fact["__darwin_container_cli"]
+        self.assertEqual(
+            render(expression, {"__darwin_container_installed": ""}),
+            "/opt/homebrew/bin/container",
+        )
+        self.assertEqual(
+            render(expression, {"__darwin_container_installed": "1.7.1"}),
+            "/usr/local/bin/container",
+        )
+        names = [t["name"] for t in tasks()]
+        self.assertLess(
+            names.index("container | Read installed version"),
+            names.index("container | Select installed CLI"),
+        )
+        self.assertLess(
+            names.index("container | Select installed CLI"),
+            names.index("container | Check service"),
         )
 
     # youth's chezmoi wrapper adds the ExternalHD --app-root on system start;
