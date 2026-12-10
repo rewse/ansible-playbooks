@@ -1,10 +1,10 @@
 ---
 # Apple's README installs container from the signed package on its GitHub
-# releases. The Homebrew formula is an ad hoc signed build, so macOS treats each
-# binary as a separate app: container-core-images, which reads registry
-# credentials, is refused the keychain item that container registry login
-# wrote (-25308). The signed binaries share one Team ID, so the item stays
-# readable by both, also across updates.
+# releases. The Homebrew formula is an ad hoc signed build: container-core-images,
+# which reads registry credentials, needs a keychain access prompt for the item
+# that container registry login wrote, and macOS does not show one for that
+# build, so the read fails (-25308). The signed build gets the prompt, and once
+# the user allows it, it reads the item without asking.
 - name: container | Resolve aged release
   ansible.builtin.set_fact:
     __darwin_container: "{{ lookup('aged_release', 'github-release:apple/container', asset='container-{version}-installer-signed.pkg') }}"

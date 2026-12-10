@@ -6,7 +6,9 @@ Mac の `container`（apple/container）を、Homebrew の formula から Apple 
 
 Homebrew 版では、認証が必要なレジストリへの push と pull が `error querying keychain for <host> (cause: "queryError("query failure: unhandledError(status: -25308)")")` で失敗する。`container registry login` は成功するが、キーチェーンから認証情報を読むのは `container` 本体ではなく `container-core-images` プラグインで、securityd はこの読み出しに確認ダイアログを要求する。ダイアログを出せないため `CSSMERR_CSP_NO_USER_INTERACTION` で拒否され、これが `-25308` になる。利用者のターミナルから実行しても、`container registry logout`、キーチェーンアクセスでの項目削除、`container system stop` と `start` の後でも同じだった。
 
-Homebrew 版はソースからビルドしたアドホック署名（`Signature=adhoc`、Team ID なし）で、バイナリごとに別のアプリとして扱われる。apple/container#1310 でメンテナーが、Homebrew 版と release の pkg では別アプリに見えるため `-25xxx` が出ると説明している。release の pkg は `container` と `container-core-images` の両方が Developer ID（Team `UPBK2H6LZM`）で署名され、公証も通っている。同じチームのバイナリなのでキーチェーンの項目を確認なしで共有でき、更新しても同じアプリとして扱われることを期待する。この期待は入れ替え後の確認で検証する。
+Homebrew 版はソースからビルドしたアドホック署名（`Signature=adhoc`、Team ID なし）で、バイナリごとに別のアプリとして扱われる。apple/container#1310 でメンテナーが、Homebrew 版と release の pkg では別アプリに見えるため `-25xxx` が出ると説明している。release の pkg は `container` と `container-core-images` の両方が Developer ID（Team `UPBK2H6LZM`）で署名され、公証も通っている。
+
+入れ替え後の確認（youth）では、署名付き版の `container-core-images` が最初に項目を読んだとき、securityd が確認ダイアログを出し（`displaying keychain prompt`）、許可された後は確認なしで読めた。Homebrew 版では、securityd が `code requirement check failed (-67050), client is not Apple-signed` を記録してダイアログを出せなかった。同じチームならダイアログなしで共有できる、という当初の見込みは外れたが、ダイアログを出せることで問題は解消した。
 
 apple/container の README が案内するインストール方法も、GitHub Releases の署名付き pkg である。AGENTS.md の「ベンダーが案内する方法で入れる」にも合う。
 
