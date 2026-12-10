@@ -168,7 +168,7 @@ push と PR の作成はユーザーの確認を取ってから行う。
 PR #108 の Pullfrog のレビューを受けて、ユーザーの承認のうえで 3 の設計を次のように変えた。
 
 - 例外は中身に固定する。要素に `content` キーを足し、キーは `content`、`evidence`、`source`、`until`、`version` の 5 つになる。`content` は、oci ならイメージの digest（`sha256:` と 64 桁の 16 進数）、github-release ならアセットの `digest`（同じ形式）、github-tag ならコミットの SHA（40 桁の 16 進数）である。解決した中身が `content` と一致したときだけ例外が効き、違えば通常のクールダウンに戻る。アセットを指定しない github-release は中身で識別できないので、例外は効かない。
-- github-tag の例外が飛ばすのは経過時間の確認（リリースの公開時刻と、コミットが既定ブランチに載ってからの時刻）だけである。既定ブランチの照合（`branch`）と prerelease の方針（`prerelease=false`）は残す。
+- github-tag の例外が飛ばすのは経過時間の確認（リリースの公開時刻と、コミットが既定ブランチに載ってからの時刻）だけである。既定ブランチの照合（`branch`）、コミットが既定ブランチの今の先頭から辿れること、prerelease の方針（`prerelease=false`）は残す。
 - `source` の種類が `oci:`、`github-release:`、`github-tag:` 以外の要素は、どの term を引いたときでも lookup を失敗させる。github-commit も同じで、その term を引いたときに限らない。
 - `until` は暦として正しい日付であることも確かめる。
 - warning は、例外で解決したので経過時間を確かめなかったことを伝え、`content`、`evidence`、`until` を出す。

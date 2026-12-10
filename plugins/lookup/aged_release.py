@@ -60,7 +60,8 @@ description:
     A listed version at its listed content counts as aged whatever its age;
     other content under the same tag, and a release resolved without an
     asset, wait for the cooldown. A newer aged version is still preferred, a
-    tag still has to meet the expected branch and the prerelease policy, and
+    tag's commit still has to be on the current head of the expected default
+    branch and meet the prerelease policy, and
     resolving through an exception logs a warning with its evidence. A
     malformed entry, or an entry for a source other than C(oci),
     C(github-release), or C(github-tag), fails the lookup.
@@ -517,8 +518,15 @@ def _aged_tag(
     branch = head = None
     for name in names:
         if exempt.get(name) == shas[name] and name not in excluded:
-            _default_branch(repo, expected, run)
-            return name
+            # The exception waives the age only, so the commit must still be
+            # on the default branch, checked against its current head.
+            current = _default_branch(repo, expected, run)
+            if _on_branch(repo, shas[name], current, run):
+                return name
+            _display.vvv(
+                f"aged_release: {repo} exempt tag {name} is at {shas[name]}, "
+                f"which is not on {current}"
+            )
         if name not in published:
             # Without a release GitHub records no time to age the tag by, so
             # it is never taken; an older tag with a release may still be.

@@ -1181,22 +1181,37 @@ def test_release_without_an_asset_keeps_the_cooldown():
     assert result["version"] == "v1.0.0"
 
 
+def exempt_tag_run(releases, status="ahead"):
+    """Answer a repository whose exempt tag v1.1.0 is at s11.
+
+    s11 compares with the current head of main as status; the head left by
+    the newest aged push is h, which s11 is not under.
+    """
+    run = tag_run({"v1.1.0": "s11", "v1.0.0": "s10"}, releases, {"s10": "ahead"})
+    run.table[compare("s11", "main")] = {"status": status}
+    return run
+
+
 def test_tag_takes_an_exempt_tag_without_the_age_checks():
-    # No compare entry exists for s11, so checking its branch history fails
-    # the test.
-    run = tag_run(
-        {"v1.1.0": "s11", "v1.0.0": "s10"},
-        {"v1.1.0": 0, "v1.0.0": 30},
-        {"s10": "ahead"},
-    )
+    run = exempt_tag_run({"v1.1.0": 0, "v1.0.0": 30})
     result = resolve("github-tag:o/r", run, branch="main", exempt={"v1.1.0": "s11"})
     assert result == {"version": "v1.1.0", "commit": "s11"}
+    # The commit is checked against the branch as it is now, not as it was
+    # when the cooldown began.
+    assert ACTIVITY.format("main") not in run.calls
 
 
 def test_tag_takes_an_exempt_tag_without_a_release():
-    run = tag_run({"v1.1.0": "s11", "v1.0.0": "s10"}, {"v1.0.0": 30}, {"s10": "ahead"})
+    run = exempt_tag_run({"v1.0.0": 30})
     result = resolve("github-tag:o/r", run, exempt={"v1.1.0": "s11"})
     assert result == {"version": "v1.1.0", "commit": "s11"}
+
+
+@pytest.mark.parametrize("status", ["behind", "diverged"])
+def test_tag_exception_needs_the_commit_on_the_default_branch(status):
+    run = exempt_tag_run({"v1.1.0": 0, "v1.0.0": 30}, status=status)
+    result = resolve("github-tag:o/r", run, exempt={"v1.1.0": "s11"})
+    assert result == {"version": "v1.0.0", "commit": "s10"}
 
 
 def test_tag_keeps_the_cooldown_for_another_commit_under_the_exempt_tag():
