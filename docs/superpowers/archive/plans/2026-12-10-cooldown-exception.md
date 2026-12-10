@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3（ansible-core の lookup plugin、pytest）、Ansible inventory（YAML）、Markdown、Pullfrog CLI（`npx -y pullfrog@0.1.152`）。
 
-**Spec:** `docs/superpowers/specs/2026-12-10-cooldown-exception-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-12-10-cooldown-exception-design.md`
 
 ## Global Constraints
 
