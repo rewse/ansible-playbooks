@@ -4,7 +4,7 @@
 
 **Goal:** darwin ロールで `container` を Homebrew の formula から Apple の署名付き pkg（`aged_release` で解決）に切り替え、キーチェーンのエラーなしでレジストリに push と pull ができるようにする。
 
-**Architecture:** 新しいコンポーネント `roles/darwin/tasks/container.yml` が、公開から 4 日たったリリースの pkg を sha256 付きでダウンロードし、入っている版（`pkgutil`）と違うときだけ、サービスを止めてから `installer` を become で実行し、動いていたなら起動し直す。最後に Homebrew の formula と古い pkg を消す。`darwin_packages` からは `container` を外す。
+**Architecture:** 新しいコンポーネント `roles/darwin/tasks/container.yml` が、公開から 4 日たったリリースの pkg を sha256 付きでダウンロードし、入っている版（`pkgutil`）と違うときだけ、become が使えるかを確かめ、サービスを止めてから `installer` を become で実行する。起動し直しはせず、止めたときは手で起動するよう知らせる（youth のラッパーが `--app-root` を足すため。Task 4）。最後に Homebrew の formula と古い pkg を消す。`darwin_packages` からは `container` を外す。
 
 **Tech Stack:** Ansible（`community.general.homebrew`、`ansible.builtin.get_url`、`ansible.builtin.command`）、`aged_release` lookup、pytest と unittest の契約テスト。
 
@@ -15,9 +15,9 @@
 - lookup の term は `github-release:apple/container`、asset は `container-{version}-installer-signed.pkg`。
 - pkg の識別子は `com.apple.container-installer`。PackageInfo の version はリリースのタグ（例 `1.7.1`）と同じ。
 - pkg は `~/Library/Caches/`（`{{ ansible_facts['env']['HOME'] }}/Library/Caches/`）に、lookup の URL の basename で置く。
-- 起動し直しには `/usr/local/bin/container` を絶対パスで使う。止めるときは PATH の `container` を使う（切り替えの初回は Homebrew 版が動いているため）。
+- playbook は `container system start` を実行しない（Task 4）。止めるときは PATH の `container` を使う（切り替えの初回は Homebrew 版が動いているため。youth ではラッパーが本物の CLI に渡す）。
 - 版が変わらない実行では become を使うタスクが動かない。
-- check mode では pkg をダウンロードしないので、停止、`installer`、起動を飛ばし、`debug`（`verbosity: 0`）で知らせる。
+- check mode では pkg をダウンロードしないので、停止と `installer` を飛ばし、`debug`（`verbosity: 0`）で知らせる。
 - `command` のタスクには、モジュールがない理由のコメントと `changed_when` を付ける。
 - タスク名は `container | ` で始める命令形にする。
 - 検証は `uvx pre-commit run --all-files` と `uv run --with pytest --with ansible-core pytest tests`（AGENTS.md の Validation）。
@@ -25,14 +25,17 @@
 ## Review Focus
 
 - 初めての実行で pkg のレシートがない（`pkgutil` が rc 1 と `No receipt for ...`）。入っている版は空として扱い、インストールに進むこと。Task 1 の `test_install_runs_only_when_the_version_differs` が、比較に使う変数が `default('')` 付きで作られることを確かめる。
-- `container system status` は、別の launchd セッションから呼ぶと、apiserver が動いていても `not running` を返すことがある（Kiro の shell で観測した）。playbook は利用者のターミナルから流すので同じセッションになるが、止める前に動いていなかった扱いになっても、インストールと Homebrew 版の削除は進むこと。起動し直しが飛ぶだけで済むことを Task 1 のテスト `test_service_is_restarted_only_when_it_was_running` で確かめる。
-- check mode で pkg がないまま `installer` が走ると失敗する。Task 1 の `test_install_skips_check_mode` が、停止、インストール、起動の 3 つに `not ansible_check_mode` があることを確かめる。
+- `container system status` は、別の launchd セッションから呼ぶと、apiserver が動いていても `not running` を返すことがある（Kiro の shell で観測した）。playbook は利用者のターミナルから流すので同じセッションになるが、止める前に動いていなかった扱いになっても、インストールと Homebrew 版の削除は進むこと。Task 1 のテスト `test_service_is_restarted_only_when_it_was_running`（Task 4 で `test_service_is_stopped_only_when_it_was_running` に置き換え）で確かめる。
+- check mode で pkg がないまま `installer` が走ると失敗する。Task 1 の `test_install_skips_check_mode` が、停止とインストールに `not ansible_check_mode` があることを確かめる。
+- playbook が `/usr/local/bin/container system start` を直接呼ぶと、youth のラッパーを通らず、ExternalHD ではない既定の app root で起動する。Task 4 の `test_playbook_never_starts_the_service` で確かめる。
 - 2 回目の実行で `changed=0` にならない（`command` に `changed_when` がない、古い pkg の削除が毎回動くなど）。Task 1 の `test_commands_declare_changed_when` で確かめ、Task 3 の実機の 2 回目で確かめる。
 - Homebrew 版を先に消すと、サービスを止める `container` がなくなる。Task 1 の `test_homebrew_formula_is_removed_last` が、Homebrew の削除がインストールより後にあることを確かめる。
 
 ---
 
 ### Task 1: container コンポーネント
+
+> Task 1 の `container | Start service` と、それを確かめるテストの部分は Task 4 で置き換える。完了済みなので再実行しない（do not execute）。
 
 **Files:**
 - Create: `roles/darwin/tasks/container.yml`
@@ -266,3 +269,68 @@ Expected: exit 0、`changed=0`、become のパスワードを求めない。
 - [ ] **Step 7: Open the pull request**
 
 push と PR の作成は、利用者が言葉で許可してから別々のコマンドで行う。マージのとき、spec と plan を `docs/superpowers/archive/` に移す。
+
+### Task 4: 起動し直しをやめる（設計変更）
+
+Task 3 の Step 1 の後に見つかった変更。youth の chezmoi のラッパー `~/.local/bin/container` は `system start` に ExternalHD の `--app-root` を足すが、`container | Start service` は `/usr/local/bin/container` を直接呼ぶので、既定の app root で起動してしまう。ラッパーのパスの修正は rewse/dotfiles `41166a9` で済んでいる。この Task は Task 3 の Step 2 より前に実行する。
+
+**Files:**
+- Modify: `roles/darwin/tasks/container.yml`（`container | Start service` を消し、`container | Report stopped service` を足す）
+- Test: `tests/test_darwin_container.py`
+
+**Interfaces:**
+- Consumes: Task 1 の `__darwin_container_installed`、`__darwin_container.version`、`__darwin_container_service`。
+- Produces: タスク `container | Report stopped service`（`ansible.builtin.debug`）。`container | Start service` はなくなる。
+
+- [ ] **Step 1: Write the failing tests**
+
+`tests/test_darwin_container.py` を次のように変える。
+
+- `test_service_is_restarted_only_when_it_was_running` を `test_service_is_stopped_only_when_it_was_running` に名前を変え、`Start service` に関する assert を消す。残すのは、`Check service` の argv と `failed_when`、`check_mode`、`Stop service` の `when[0] == VERSION_DIFFERS` と `__darwin_container_service.rc == 0` と argv、`Install package` の `when` に `__darwin_container_service` がないこと。
+- `test_install_skips_check_mode` の名前のタプルを `("container | Stop service", "container | Install package")` にする。
+- `test_tasks_run_in_order` から `Start service` の比較を消し、`Install package` が `Report stopped service` より前にあることを足す。
+- 次の 2 つを足す。
+
+```python
+    # youth's chezmoi wrapper adds the ExternalHD --app-root on system start;
+    # the playbook would bypass it and start on the default app root.
+    def test_playbook_never_starts_the_service(self):
+        for t in tasks():
+            argv = t.get("ansible.builtin.command", {}).get("argv", [])
+            self.assertNotEqual(argv[-2:], ["system", "start"], t["name"])
+        self.assertNotIn("container | Start service", [t["name"] for t in tasks()])
+
+    def test_stopped_service_is_reported(self):
+        report = task("container | Report stopped service")
+        self.assertEqual(report["ansible.builtin.debug"]["verbosity"], 0)
+        self.assertIn("container system start", report["ansible.builtin.debug"]["msg"])
+        self.assertEqual(report["when"][0], VERSION_DIFFERS)
+        self.assertIn("__darwin_container_service.rc == 0", when_text(report))
+        self.assertIn("not ansible_check_mode", when_text(report))
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `uv run --with pytest --with ansible-core pytest tests/test_darwin_container.py -q`
+Expected: FAIL。`test_playbook_never_starts_the_service` は `['system', 'start'] == ['system', 'start']` で、`test_stopped_service_is_reported` は `StopIteration`、`test_tasks_run_in_order` も `Report stopped service` がないので `ValueError`。
+
+- [ ] **Step 3: Replace Start service with the report in `roles/darwin/tasks/container.yml`**
+
+`container | Start service` とその上のコメントを消し、同じ位置に `container | Report stopped service` を置く。`msg` は「container was stopped for the update. Start it with container system start.」のような 1 文で、`container system start` を含める。`when` は版の比較、`__darwin_container_service.rc == 0`、`not ansible_check_mode` をこの順のリストで書く。上のコメントに、youth のラッパーが `system start` に `--app-root` を足すので playbook からは起動しないことを書く。
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `uv run --with pytest --with ansible-core pytest tests/test_darwin_container.py -q`
+Expected: PASS（16 件）
+
+- [ ] **Step 5: Run the full validation and the dry run**
+
+Run: `git add -A && uvx pre-commit run --all-files`、`uv run --with pytest --with ansible-core pytest tests`、Task 2 Step 2 の check mode
+Expected: pre-commit はすべて Passed、pytest はすべて PASS、check mode は exit 0 で `changed=0`。youth には 1.7.1 がもう入っているので、版の比較を条件に持つタスクはすべて skip になり、become のパスワードを求めない。
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add roles/darwin/tasks/container.yml tests/test_darwin_container.py docs/superpowers/specs/2026-12-11-container-signed-pkg-design.md docs/superpowers/plans/2026-12-11-container-signed-pkg.md
+git commit -m "fix(darwin): leave starting container to the user after an update"
+```

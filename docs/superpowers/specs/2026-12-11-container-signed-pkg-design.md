@@ -29,6 +29,7 @@ apple/container の README が案内するインストール方法も、GitHub R
 - pkg は `/usr/local` に入り、`installer` に root が要る。エージェントの shell には TTY がないので、版が変わる実行は利用者が `-K` を付けてターミナルで流す。
 - README によると、更新や入れ直しの前に `container system stop` で止める必要がある。
 - PATH では `/opt/homebrew/bin` が `/usr/local/bin` より前にあるので、Homebrew 版が残っている間はそちらが使われる。
+- youth だけに、chezmoi（rewse/dotfiles）が置くラッパー `~/.local/bin/container` があり、PATH の先頭にある。`system start` のときだけ ExternalHD の `--app-root` を足し、ほかのサブコマンドは本物の CLI に渡す。本物のパスは `REAL_CONTAINER` に決め打ちしてあるので、Homebrew 版を消す前に `/usr/local/bin/container` に変える（rewse/dotfiles `41166a9`）。
 - リリースのアセットは `container-<version>-installer-signed.pkg`、`container-installer-unsigned.pkg`、`container-dSYM.zip` で、checksum のファイルはない。GitHub API の asset `digest`（sha256）は `aged_release` が `checksum` として返す。1.7.1 で、この値とダウンロードしたファイルの sha256 が一致することを確かめた。
 - pkg の識別子は `com.apple.container-installer`、PackageInfo の version はリリースのタグ（`1.7.1`）と同じ。
 
@@ -55,11 +56,11 @@ apple/container の README が案内するインストール方法も、GitHub R
 3. `pkgutil --pkg-info com.apple.container-installer` で入っている版を調べる（`changed_when: false`、`failed_when: false`、`check_mode: false`）。入っていなければ rc が 0 以外になる。
 4. 入っている版が解決した版と違うときだけ、次を行う。
    - `container system status` で動いているかを調べ、動いていれば `container system stop` で止める。
-   - `installer -pkg <pkg> -target /` を `become: true` で実行する。
-   - 止める前に動いていたなら `/usr/local/bin/container system start` で起動し直す。
+   - `installer -pkg <pkg> -target /` を `become: true` で実行する。その前に、become が使えるかを `ping` で確かめる。`-K` なしの実行が、サービスを止めた後で失敗しないようにするため。
+   - 起動し直しはしない。止めたときは、`container system start` で起動するよう `debug` で知らせる。youth では chezmoi のラッパー `~/.local/bin/container` が `system start` に ExternalHD の `--app-root` を足すので、playbook が `/usr/local/bin/container` を直接呼ぶと既定の場所で起動してしまう。
 5. Homebrew の `container` を `community.general.homebrew` の `state: absent` で消す（古い状態の削除なので最後に置く）。全 Mac で消えたらこのタスクは削除する。
 
-check mode では pkg をダウンロードしないので、`installer` と起動、停止を飛ばし、その旨を `debug` で出す（`security.yml` と同じ形）。
+check mode では pkg をダウンロードしないので、停止とインストールを飛ばし、その旨を `debug` で出す（`security.yml` と同じ形）。
 
 `command` を使うタスクには、モジュールがない理由をコメントで書き、`changed_when` を付ける。
 
@@ -83,7 +84,7 @@ check mode では pkg をダウンロードしないので、`installer` と起�
 
 ### 適用と確認
 
-1. youth で `ansible-playbook darwin-personal.yml --tags darwin_package,darwin_container -K` を利用者がターミナルで流す。
+1. youth で chezmoi のラッパーの変更を `chezmoi apply` してから、`ansible-playbook darwin-personal.yml --tags darwin_package,darwin_container -K` を利用者がターミナルで流す。止めたと表示されたら、`container system start` で起動する。
 2. `command -v container` が `/usr/local/bin/container`、`codesign -dv` が `TeamIdentifier=UPBK2H6LZM` を示し、`brew list --formula` に `container` がない。
 3. 手作業の後、`container image pull --platform linux/amd64 public.ecr.aws/v5r5z4u0/amplify-hugo-vips:v10` がキーチェーンのエラーなしで通る。読み出しの確認には、公開レジストリへ書き込まない pull を使う。
 4. 同じ playbook の2回目が `-K` なしで `changed=0` になる。

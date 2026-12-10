@@ -97,42 +97,47 @@ class ContainerTest(unittest.TestCase):
         )
 
     def test_install_skips_check_mode(self):
-        for name in (
-            "container | Stop service",
-            "container | Install package",
-            "container | Start service",
-        ):
+        for name in ("container | Stop service", "container | Install package"):
             self.assertIn("not ansible_check_mode", when_text(task(name)), name)
         report = task("container | Report installation deferred in check mode")
         self.assertEqual(report["ansible.builtin.debug"]["verbosity"], 0)
         self.assertIn("ansible_check_mode", when_text(report))
 
-    def test_service_is_restarted_only_when_it_was_running(self):
+    def test_service_is_stopped_only_when_it_was_running(self):
         check = task("container | Check service")
         self.assertEqual(
             check["ansible.builtin.command"]["argv"], ["container", "system", "status"]
         )
         self.assertIs(check["failed_when"], False)
         self.assertIs(check["check_mode"], False)
-        for name in ("container | Stop service", "container | Start service"):
-            self.assertIn(
-                "__darwin_container_service.rc == 0", when_text(task(name)), name
-            )
-            # Without the version check first, a run with nothing to install reads
-            # the rc of a skipped task.
-            self.assertEqual(task(name)["when"][0], VERSION_DIFFERS, name)
+        stop = task("container | Stop service")
+        self.assertIn("__darwin_container_service.rc == 0", when_text(stop))
+        # Without the version check first, a run with nothing to install reads
+        # the rc of a skipped task.
+        self.assertEqual(stop["when"][0], VERSION_DIFFERS)
         self.assertEqual(
-            task("container | Stop service")["ansible.builtin.command"]["argv"],
-            ["container", "system", "stop"],
-        )
-        self.assertEqual(
-            task("container | Start service")["ansible.builtin.command"]["argv"],
-            ["/usr/local/bin/container", "system", "start"],
+            stop["ansible.builtin.command"]["argv"], ["container", "system", "stop"]
         )
         self.assertNotIn(
             "__darwin_container_service",
             when_text(task("container | Install package")),
         )
+
+    # youth's chezmoi wrapper adds the ExternalHD --app-root on system start;
+    # the playbook would bypass it and start on the default app root.
+    def test_playbook_never_starts_the_service(self):
+        for t in tasks():
+            argv = t.get("ansible.builtin.command", {}).get("argv", [])
+            self.assertNotEqual(argv[-2:], ["system", "start"], t["name"])
+        self.assertNotIn("container | Start service", [t["name"] for t in tasks()])
+
+    def test_stopped_service_is_reported(self):
+        report = task("container | Report stopped service")
+        self.assertEqual(report["ansible.builtin.debug"]["verbosity"], 0)
+        self.assertIn("container system start", report["ansible.builtin.debug"]["msg"])
+        self.assertEqual(report["when"][0], VERSION_DIFFERS)
+        self.assertIn("__darwin_container_service.rc == 0", when_text(report))
+        self.assertIn("not ansible_check_mode", when_text(report))
 
     def test_commands_declare_changed_when(self):
         for t in tasks():
@@ -151,7 +156,7 @@ class ContainerTest(unittest.TestCase):
         )
         self.assertLess(
             names.index("container | Install package"),
-            names.index("container | Start service"),
+            names.index("container | Report stopped service"),
         )
 
     def test_homebrew_formula_is_removed_last(self):

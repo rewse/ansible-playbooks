@@ -89,15 +89,13 @@
     - __darwin_container_installed != __darwin_container.version
     - not ansible_check_mode
 
-# The absolute path starts the signed build while the Homebrew one is still
-# ahead of /usr/local/bin on PATH.
-- name: container | Start service
-  ansible.builtin.command:
-    argv:
-      - /usr/local/bin/container
-      - system
-      - start
-  changed_when: true
+# youth's chezmoi wrapper ~/.local/bin/container adds the ExternalHD --app-root
+# on system start, and a start from here would bypass it and use the default
+# app root, so starting the service is left to the user.
+- name: container | Report stopped service
+  ansible.builtin.debug:
+    msg: container was stopped for the update. Start it with container system start.
+    verbosity: 0
   when:
     - __darwin_container_installed != __darwin_container.version
     - __darwin_container_service.rc == 0
