@@ -10,6 +10,12 @@
     - darwin_package
     - update
 
+- name: Import container tasks
+  ansible.builtin.import_tasks: container.yml
+  tags:
+    - darwin_container
+    - update
+
 - name: Import cask tasks
   ansible.builtin.import_tasks: cask.yml
   tags:

@@ -23,7 +23,6 @@ darwin_packages:
   - bat
   - bind
   - chezmoi
-  - container
   - coreutils
   - direnv
   - dotnet
