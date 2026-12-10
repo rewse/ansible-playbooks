@@ -20,9 +20,11 @@ supply_chain_cooldown_environment:
   UV_EXCLUDE_NEWER: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(now().timestamp() - supply_chain_cooldown_days * 86400, utc=true) }}"
 # Versions the aged_release lookup adopts before the cooldown. List only a fix
 # release whose vendor officially asks users to update now, with the URL of that
-# notice as evidence. An entry stops mattering once its version is older than
-# the cooldown; remove it the next time this file changes after that.
+# notice as evidence. An entry stops applying at the start of its until date
+# (UTC), because the tag can be pushed again with new content; set it to the
+# day after the version passes the cooldown, and remove the entry after that.
 supply_chain_cooldown_exceptions:
   - evidence: https://nodejs.org/en/blog/vulnerability/december-2026-security-releases
     source: oci:docker.io/library/node
+    until: "2026-12-14"
     version: 24.24.0-bookworm-slim

@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from datetime import UTC
+from datetime import date
 from datetime import datetime
 from datetime import timedelta
 from pathlib import Path
@@ -51,7 +52,9 @@ description:
   - The variable C(supply_chain_cooldown_exceptions) lists versions to adopt
     before the cooldown, each as a dictionary with exactly the string keys
     C(evidence) (an https URL of the vendor's update-now notice), C(source)
-    (the term, compared exactly), and C(version) (the tag, compared exactly).
+    (the term, compared exactly), C(until) (a YYYY-MM-DD date in UTC from
+    whose start the entry no longer applies), and C(version) (the tag,
+    compared exactly).
     A listed version counts as aged whatever its age, a newer aged version is
     still preferred, and adopting one through an exception logs a warning
     with its evidence. A malformed entry, or an entry for a C(github-commit)
@@ -655,15 +658,20 @@ def _cached(key: tuple, compute: Callable[[], dict]) -> dict:
     return result
 
 
-_EXCEPTION_KEYS = frozenset({"evidence", "source", "version"})
+_EXCEPTION_KEYS = frozenset({"evidence", "source", "until", "version"})
 _EXCEPTIONS_ERROR = "aged_release: supply_chain_cooldown_exceptions: "
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def parse_exceptions(entries: object, term: str) -> tuple[dict[str, str], ...]:
-    """Validate every cooldown exception and return those for term.
+def parse_exceptions(
+    entries: object, term: str, now: datetime
+) -> tuple[dict[str, str], ...]:
+    """Validate every cooldown exception and return those in force for term.
 
     Every entry is checked, not only the matching ones, so a typo in any entry
-    fails the run instead of silently leaving the cooldown in place.
+    fails the run instead of silently leaving the cooldown in place. An entry
+    stops applying at the start of its until date in UTC, because a tag can be
+    pushed again with new content and must not skip the cooldown forever.
     """
     if entries is None:
         return ()
@@ -677,13 +685,22 @@ def parse_exceptions(entries: object, term: str) -> tuple[dict[str, str], ...]:
         ):
             raise AnsibleLookupError(
                 f"{_EXCEPTIONS_ERROR}{entry!r} needs exactly the string keys "
-                "evidence, source, and version"
+                "evidence, source, until, and version"
             )
         if not entry["evidence"].startswith("https://"):
             raise AnsibleLookupError(
                 f"{_EXCEPTIONS_ERROR}evidence {entry['evidence']!r} is not an https URL"
             )
-    matching = tuple(entry for entry in entries if entry["source"] == term)
+        if not _DATE.match(entry["until"]):
+            raise AnsibleLookupError(
+                f"{_EXCEPTIONS_ERROR}until {entry['until']!r} is not a YYYY-MM-DD date"
+            )
+    today = now.astimezone(UTC).date()
+    matching = tuple(
+        entry
+        for entry in entries
+        if entry["source"] == term and today < date.fromisoformat(entry["until"])
+    )
     if matching and term.startswith("github-commit:"):
         # A commit has no version name to pin an exception to.
         raise AnsibleLookupError(
@@ -712,7 +729,7 @@ class LookupModule(LookupBase):
         results = []
         for term in terms:
             exceptions = parse_exceptions(
-                variables.get("supply_chain_cooldown_exceptions"), term
+                variables.get("supply_chain_cooldown_exceptions"), term, _now()
             )
             exempt = frozenset(entry["version"] for entry in exceptions)
             key = (
@@ -748,7 +765,8 @@ class LookupModule(LookupBase):
                 entry = next(e for e in exceptions if e["version"] == version)
                 _display.warning(
                     f"aged_release: {term} {version} adopted before the "
-                    f"{days}-day cooldown under the exception {entry['evidence']}"
+                    f"{days}-day cooldown under the exception {entry['evidence']}, "
+                    f"which applies until {entry['until']}"
                 )
             results.append(result)
         return results

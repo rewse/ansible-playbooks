@@ -60,7 +60,7 @@
 ### drivelens のクールダウンの外し方
 
 - A: lookup に `days=0` と証拠のコメントを入れ、4 日後に戻すコミットを別に作る。単純だが戻し忘れる。
-- B（採用）: inventory に例外のリストを置き、`aged_release` がそこに載ったバージョンだけをクールダウンなしで採用する。osv-scanner の `effectiveUntil` と同じ考えで、例外は自然に効かなくなる。lookup の Python とテストに手が入る。
+- B（採用）: inventory に例外のリストを置き、`aged_release` がそこに載ったバージョンだけをクールダウンなしで採用する。osv-scanner の `effectiveUntil` と同じ考えで、例外は期限が来ると効かなくなる。lookup の Python とテストに手が入る。
 
 ユーザーが B を選んだ。
 
@@ -103,19 +103,21 @@ public リポジトリから消した文は、外部の貢献者からは見え�
 supply_chain_cooldown_exceptions:
   - evidence: https://nodejs.org/en/blog/vulnerability/december-2026-security-releases
     source: oci:docker.io/library/node
+    until: "2026-12-14"
     version: 24.24.0-bookworm-slim
 ```
 
 - `source` は lookup の `_terms` と完全一致で比べる。
 - `version` は、oci ならタグ、github-release と github-tag ならタグ名と完全一致で比べる。
 - `evidence` は告知の URL である。lookup は値を検証せず、`https://` で始まることだけ確かめる。
+- `until` は `YYYY-MM-DD` の日付（UTC）で、その日の始まりから要素は効かなくなる。例外のバージョンが 96 時間を過ぎた翌日にする。
 - github-commit に例外は効かない。github-commit を `source` に書いた要素があれば lookup は失敗する。
 
-lookup は `days` を求めるとき、`supply_chain_cooldown_exceptions` も変数から読む。候補のうち `version` が例外に載ったものは、経過時間を見ずに aged とみなす。ほかの候補は通常どおり `days` で判定し、そのうえでいちばん新しいものを返す。例外のバージョンより新しい候補が aged になれば、そちらが選ばれる。だから例外は放っておいても無害で、消し忘れてもクールダウンは外れたままにならない。採用した結果が例外によるものなら、lookup は Display の warning に `source`、`version`、`evidence` を出す。
+lookup は `days` を求めるとき、`supply_chain_cooldown_exceptions` も変数から読む。候補のうち `version` が例外に載ったものは、経過時間を見ずに aged とみなす。ほかの候補は通常どおり `days` で判定し、そのうえでいちばん新しいものを返す。例外のバージョンより新しい候補が aged になれば、そちらが選ばれる。タグは同じ名前のまま中身を差し替えて push できるので、例外は `until` で必ず切れるようにする。採用した結果が例外によるものなら、lookup は Display の warning に `source`、`version`、`evidence`、`until` を出す。
 
 oci の例外のバージョンは、push 時刻を取らずに digest を引く。github-tag の例外のタグは、リリース公開の経過時間と、コミットが既定ブランチに載ってからの経過時間の両方の確認を飛ばす。
 
-例外の要素は、例外のバージョンが 96 時間を過ぎたら、次にこのファイルを触るときに消してよい。消すのは掃除であって、動作には効かない。AGENTS.md の Update Policy に、この運用と、要素ごとに証拠の URL が要ることを書く。102 行目の共有値の一覧にも `supply_chain_cooldown_exceptions` を足す。
+例外の要素は、`until` を過ぎたら消す。AGENTS.md の Update Policy に、この運用と、要素ごとに証拠の URL が要ることを書く。102 行目の共有値の一覧にも `supply_chain_cooldown_exceptions` を足す。
 
 ### 4. Pullfrog のレビュー指示（actions）
 

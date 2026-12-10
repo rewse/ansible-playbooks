@@ -1020,6 +1020,7 @@ def test_documentation_is_valid_yaml():
 EXCEPTION = {
     "evidence": "https://example.com/advisory",
     "source": "oci:docker.io/library/node",
+    "until": "2026-10-01",
     "version": "24.24.0-bookworm-slim",
 }
 NODE_PATTERN = r"^24\.\d+\.\d+-bookworm-slim$"
@@ -1130,9 +1131,30 @@ def test_tag_takes_an_exempt_tag_without_a_release():
 def test_parse_exceptions_returns_the_entries_for_the_term():
     other = dict(EXCEPTION, source="oci:docker.io/library/python")
     assert aged_release.parse_exceptions(
-        [EXCEPTION, other], "oci:docker.io/library/node"
+        [EXCEPTION, other], "oci:docker.io/library/node", NOW
     ) == (EXCEPTION,)
-    assert aged_release.parse_exceptions(None, "oci:docker.io/library/node") == ()
+    assert aged_release.parse_exceptions(None, "oci:docker.io/library/node", NOW) == ()
+
+
+def test_parse_exceptions_drops_entries_from_their_until_date():
+    # NOW is the start of 2026-09-27, so an entry until that date has ended.
+    ended = dict(EXCEPTION, until="2026-09-27")
+    running = dict(EXCEPTION, until="2026-09-28")
+    term = "oci:docker.io/library/node"
+    assert aged_release.parse_exceptions([ended], term, NOW) == ()
+    assert aged_release.parse_exceptions([running], term, NOW) == (running,)
+
+
+def test_lookup_ignores_an_ended_exception(monkeypatch, tmp_path):
+    run = node_run()
+    run.table[hub("library", "node", "24.24.0-bookworm-slim")] = {
+        "digest": "sha256:new",
+        "tag_last_pushed": iso(0),
+    }
+    aged_release._CACHE.clear()
+    ended = dict(EXCEPTION, until="2026-09-01")
+    result = lookup_node(monkeypatch, tmp_path, run, [ended])
+    assert result[0]["version"] == "24.23.0-bookworm-slim"
 
 
 @pytest.mark.parametrize(
@@ -1150,17 +1172,20 @@ def test_parse_exceptions_returns_the_entries_for_the_term():
         [dict(EXCEPTION, note="extra")],
         [dict(EXCEPTION, version=24)],
         [dict(EXCEPTION, evidence="http://example.com/advisory")],
+        [{k: v for k, v in EXCEPTION.items() if k != "until"}],
+        [dict(EXCEPTION, until="soon")],
+        [dict(EXCEPTION, until="2026-10-01T00:00:00Z")],
     ],
 )
 def test_parse_exceptions_rejects_malformed_entries(entries):
     with pytest.raises(AnsibleLookupError, match="supply_chain_cooldown_exceptions"):
-        aged_release.parse_exceptions(entries, "oci:docker.io/library/node")
+        aged_release.parse_exceptions(entries, "oci:docker.io/library/node", NOW)
 
 
 def test_parse_exceptions_rejects_commits():
     entry = dict(EXCEPTION, source="github-commit:o/r", version="abc")
     with pytest.raises(AnsibleLookupError, match="github-commit"):
-        aged_release.parse_exceptions([entry], "github-commit:o/r")
+        aged_release.parse_exceptions([entry], "github-commit:o/r", NOW)
 
 
 def lookup_node(monkeypatch, tmp_path, run, exceptions):
@@ -1208,5 +1233,7 @@ def test_inventory_cooldown_exceptions_are_valid():
     )
     entries = yaml.safe_load(site.read_text())["supply_chain_cooldown_exceptions"]
     assert isinstance(entries, list)
+    # Validate the format only; an entry that has ended is still well formed.
+    long_ago = datetime(2000, 1, 1, tzinfo=UTC)
     for entry in entries:
-        assert aged_release.parse_exceptions(entries, entry["source"])
+        assert aged_release.parse_exceptions(entries, entry["source"], long_ago)

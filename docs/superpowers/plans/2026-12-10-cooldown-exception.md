@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - クールダウンは公開から 96 時間（4 日）。ansible-playbooks では `supply_chain_cooldown_days: 4`。
-- 例外の要素のキーは `evidence`、`source`、`version` の 3 つ。`source` は lookup の `_terms` と、`version` はタグ名と完全一致で比べる。`evidence` は `https://` で始まる。
+- 例外の要素のキーは `evidence`、`source`、`version` の 3 つ（最終レビュー後に `until` を足して 4 つにした。進捗台帳の Final: Ruling を参照）。`source` は lookup の `_terms` と、`version` はタグ名と完全一致で比べる。`evidence` は `https://` で始まる。
 - github-commit を `source` に書いた要素があれば lookup は失敗する。
 - 例外で採用したときは Display の warning に `source`、`version`、`evidence` を出す。
 - 即時更新の明示とは "update now" や "upgrade immediately" のような文言で、「X で修正」とだけ書いたアドバイザリや GHSA は数えない。
