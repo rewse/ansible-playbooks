@@ -8,7 +8,7 @@
 
 **Tech Stack:** Ansible（`community.general.homebrew`、`ansible.builtin.get_url`、`ansible.builtin.command`）、`aged_release` lookup、pytest と unittest の契約テスト。
 
-**Spec:** `docs/superpowers/specs/2026-12-11-container-signed-pkg-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-12-11-container-signed-pkg-design.md`
 
 ## Global Constraints
 
