@@ -74,10 +74,27 @@ class ContainerTest(unittest.TestCase):
         self.assertEqual(argv[-2:], ["-target", "/"])
         self.assertIn(VERSION_DIFFERS, when_text(install))
 
-    def test_only_the_install_uses_become(self):
+    def test_only_the_install_and_its_check_use_become(self):
         for t in tasks():
-            if t["name"] != "container | Install package":
+            if t["name"] not in (
+                "container | Check become access",
+                "container | Install package",
+            ):
                 self.assertNotIn("become", t, t["name"])
+
+    # A run without -K must fail before it stops the service; the rerun with -K
+    # would see the service stopped and not start it again.
+    def test_become_is_checked_before_the_service_stops(self):
+        check = task("container | Check become access")
+        self.assertIn("ansible.builtin.ping", check)
+        self.assertTrue(check["become"])
+        self.assertEqual(check["when"][0], VERSION_DIFFERS)
+        self.assertIn("not ansible_check_mode", when_text(check))
+        names = [t["name"] for t in tasks()]
+        self.assertLess(
+            names.index("container | Check become access"),
+            names.index("container | Stop service"),
+        )
 
     def test_install_skips_check_mode(self):
         for name in (

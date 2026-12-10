@@ -47,6 +47,16 @@
   check_mode: false
   when: __darwin_container_installed != __darwin_container.version
 
+# Install package below needs root. Checking become first makes a run without
+# -K fail here; failing after the stop would leave the service stopped, and the
+# rerun with -K would find it not running and not start it again.
+- name: container | Check become access
+  ansible.builtin.ping:
+  become: true
+  when:
+    - __darwin_container_installed != __darwin_container.version
+    - not ansible_check_mode
+
 # The container on PATH is the one running, which is the Homebrew build until
 # that formula is removed below.
 - name: container | Stop service
@@ -61,7 +71,8 @@
     - __darwin_container_service.rc == 0
     - not ansible_check_mode
 
-# The package writes to /usr/local, so installer needs root. It runs only when
+# No module installs a flat package, so Apple's installer CLI is called. The
+# package writes to /usr/local, so installer needs root. It runs only when
 # the version differs, so a run with nothing to update does not ask for the
 # become password; run the playbook with -K when a new release is installed.
 - name: container | Install package
