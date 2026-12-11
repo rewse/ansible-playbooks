@@ -1,4 +1,21 @@
 ---
+- name: service | Create unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/zabbix-bridge-adapter.service.d
+    state: directory
+    mode: "0755"
+
+- name: service | Copy startup drop-in
+  ansible.builtin.template:
+    src: startup.conf.j2
+    dest: /etc/systemd/system/zabbix-bridge-adapter.service.d/startup.conf
+    mode: "0644"
+  # Qualified names: other roles define handlers of the same names, and the last
+  # one loaded would otherwise run, possibly restarting before the reload.
+  notify:
+    - "zabbix_bridge_adapter : Reload systemd"
+    - "zabbix_bridge_adapter : Restart zabbix-bridge-adapter"
+
 - name: service | Enable and start service
   ansible.builtin.systemd:
     name: zabbix-bridge-adapter

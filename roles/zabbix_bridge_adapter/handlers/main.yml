@@ -1,4 +1,8 @@
 ---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
 - name: Restart zabbix-bridge-adapter
   ansible.builtin.systemd:
     name: zabbix-bridge-adapter

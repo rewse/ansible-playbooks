@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+[Unit]
+# ZabbixAPIURL is served by the Zabbix frontend in this host's Apache.
+After=apache2.service network-online.target
+Wants=network-online.target
+
+[Service]
+# After a failed startup at boot the adapter can keep running with only its
+# health server, which still reports ok, so neither Restart= nor the health
+# check notices. Fail the start unless the JSON-RPC port listens, so that
+# Restart=on-failure starts it again.
+ExecStartPost=/usr/bin/timeout 60 /bin/sh -c 'until /usr/bin/ss -Hltn "sport = :{{ zabbix_bridge_adapter_listen_port }}" | /usr/bin/grep -q .; do sleep 1; done'
