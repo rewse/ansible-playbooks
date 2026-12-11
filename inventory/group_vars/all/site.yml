@@ -31,3 +31,8 @@ supply_chain_cooldown_exceptions:
     source: oci:docker.io/library/node
     until: "2026-12-14"
     version: 24.24.0-bookworm-slim
+  - content: sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
+    evidence: https://x.com/home_assistant/status/2131180308498149441
+    source: oci:ghcr.io/home-assistant/home-assistant
+    until: "2026-12-15"
+    version: 2026.12.2
