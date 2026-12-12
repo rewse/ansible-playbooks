@@ -246,6 +246,11 @@ class AnaCardPackageTest(unittest.TestCase):
         (start,) = [t for t in triggers if t["trigger"] == "homeassistant"]
         self.assertEqual(start["event"], "start")
 
+    def test_package_loads_the_sql_integration(self):
+        # sql.query is registered only when the SQL integration is set up, and
+        # an empty sql: list sets it up without defining polled sensors.
+        self.assertEqual(load_package()["sql"], [])
+
     def test_query_reads_gnucash_not_the_recorder(self):
         self.assertEqual(query_step()["data"]["db_url"], "gnucash_db_url")
         self.assertEqual(query_step()["response_variable"], "spend")

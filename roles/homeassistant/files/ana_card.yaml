@@ -2,6 +2,10 @@
 # read from GnuCash. Statements reach GnuCash about once a month, so the query
 # runs once a day rather than on the SQL integration's 30-second poll, which
 # YAML sensors cannot change.
+#
+# sql.query exists only once the SQL integration is set up; the empty list
+# sets it up without any polled sensor.
+sql: []
 template:
   - triggers:
       - trigger: time
