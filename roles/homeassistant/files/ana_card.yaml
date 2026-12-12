@@ -1,0 +1,97 @@
+# ANA card spending in the current SFC period (December 16 to December 15),
+# read from GnuCash. Statements reach GnuCash about once a month, so the query
+# runs once a day rather than on the SQL integration's 30-second poll, which
+# YAML sensors cannot change.
+template:
+  - triggers:
+      - trigger: time
+        at: "04:41:23"
+      - trigger: homeassistant
+        event: start
+    actions:
+      - variables:
+          card_account: !secret gnucash_ana_card_account
+          excluded_accounts: !secret gnucash_ana_card_excluded_accounts
+          first_period_start: !secret gnucash_ana_card_first_period_start
+          today: "{{ now().date() }}"
+      # Counts only purchases ANA counts, erring low: a total that runs ahead
+      # of ANA's own would switch the main card before the goal is met.
+      # Counterparts that are expenses or plain assets (prepaid, reimbursable)
+      # count, except fees, interest, and ANA Pay charges; bank payments,
+      # cash advances, cashback, points, and other cards do not. A purchase
+      # partly paid from points counts only the card's share, and a refund
+      # subtracts. No row is returned before the first period.
+      - action: sql.query
+        data:
+          db_url: !secret gnucash_db_url
+          query: >-
+            WITH params AS (
+              SELECT DATE '{{ today }}' AS today,
+                     DATE '{{ first_period_start }}' AS first_start,
+                     '{{ card_account }}'::text AS card,
+                     string_to_array('{{ excluded_accounts }}', ',') AS excluded
+            ),
+            period AS (
+              SELECT make_date(extract(year FROM today)::int
+                               - CASE WHEN to_char(today, 'MM-DD') < '12-16' THEN 1 ELSE 0 END,
+                               12, 16) AS start_date,
+                     first_start
+              FROM params
+            ),
+            active AS (
+              SELECT start_date,
+                     (start_date + INTERVAL '1 year' - INTERVAL '1 day')::date AS end_date
+              FROM period WHERE start_date >= first_start
+            ),
+            card_tx AS (
+              SELECT s.tx_guid, max(t.post_date)::date AS post_date,
+                     -sum(s.value_num::numeric / s.value_denom) AS card_amount
+              FROM splits s
+              JOIN transactions t ON t.guid = s.tx_guid
+              CROSS JOIN params p CROSS JOIN active a
+              WHERE s.account_guid = p.card
+                AND t.post_date::date BETWEEN a.start_date AND a.end_date
+              GROUP BY s.tx_guid
+            ),
+            counted AS (
+              SELECT c.post_date, c.card_amount,
+                     coalesce(sum(o.value_num::numeric / o.value_denom)
+                              FILTER (WHERE acc.account_type IN ('EXPENSE', 'ASSET')
+                                        AND NOT acc.guid = ANY (p.excluded)), 0) AS countable
+              FROM card_tx c
+              JOIN splits o ON o.tx_guid = c.tx_guid
+              JOIN accounts acc ON acc.guid = o.account_guid
+              CROSS JOIN params p
+              WHERE o.account_guid <> p.card
+              GROUP BY c.tx_guid, c.post_date, c.card_amount
+            )
+            SELECT a.start_date, a.end_date,
+                   coalesce(sum(CASE WHEN c.countable > 0 THEN least(c.card_amount, c.countable)
+                                     ELSE c.countable END), 0) AS total,
+                   max(c.post_date) FILTER (WHERE c.countable <> 0) AS latest_date,
+                   (SELECT name FROM accounts, params WHERE guid = params.card) AS card_name
+            FROM active a
+            LEFT JOIN counted c ON true
+            GROUP BY a.start_date, a.end_date
+        response_variable: spend
+    sensor:
+      - unique_id: sensor.ana_card_annual_spend
+        name: "ANA Card Annual Spend"
+        availability: "{{ spend.result | count > 0 }}"
+        state: "{{ (spend.result | first | default({})).get('total') }}"
+        attributes:
+          Start Date: "{{ (spend.result | first | default({})).get('start_date') }}"
+          End Date: "{{ (spend.result | first | default({})).get('end_date') }}"
+          Latest Date: "{{ (spend.result | first | default({})).get('latest_date') }}"
+          Card: "{{ (spend.result | first | default({})).get('card_name') }}"
+        unit_of_measurement: "JPY"
+        state_class: total
+        icon: "mdi:airplane"
+    binary_sensor:
+      # Turns on short of the 3,000,000 yen goal, since GnuCash lags the card
+      # and ANA's figure decides; the notification asks to check ANA's page.
+      - unique_id: binary_sensor.ana_card_annual_spend_near_goal
+        name: "ANA Card Annual Spend Near Goal"
+        availability: "{{ spend.result | count > 0 }}"
+        state: "{{ (spend.result | first | default({})).get('total') | float(0) >= 2900000 }}"
+        icon: "mdi:airplane-check"
