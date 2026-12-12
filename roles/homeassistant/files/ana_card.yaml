@@ -16,7 +16,6 @@ template:
       - variables:
           card_account: !secret gnucash_ana_card_account
           excluded_accounts: !secret gnucash_ana_card_excluded_accounts
-          first_period_start: !secret gnucash_ana_card_first_period_start
           today: "{{ now().date() }}"
       # Counts only purchases ANA counts, erring low: a total that runs ahead
       # of ANA's own would switch the main card before the goal is met.
@@ -25,28 +24,26 @@ template:
       # cash advances, cashback, points, and other cards do not. A purchase
       # partly paid from points counts only the card's share, and a refund
       # subtracts. Split values are in the transaction's currency, so amounts
-      # are converted to the yen the card billed (its split's quantity). No row is returned before the first period.
+      # are converted to the yen the card billed (its split's quantity).
       - action: sql.query
         data:
           db_url: !secret gnucash_db_url
           query: >-
             WITH params AS (
               SELECT DATE '{{ today }}' AS today,
-                     DATE '{{ first_period_start }}' AS first_start,
                      '{{ card_account }}'::text AS card,
                      string_to_array('{{ excluded_accounts }}', ',') AS excluded
             ),
             period AS (
               SELECT make_date(extract(year FROM today)::int
                                - CASE WHEN to_char(today, 'MM-DD') < '12-16' THEN 1 ELSE 0 END,
-                               12, 16) AS start_date,
-                     first_start
+                               12, 16) AS start_date
               FROM params
             ),
             active AS (
               SELECT start_date,
                      (start_date + INTERVAL '1 year' - INTERVAL '1 day')::date AS end_date
-              FROM period WHERE start_date >= first_start
+              FROM period
             ),
             card_tx AS (
               SELECT s.tx_guid, max(t.post_date)::date AS post_date,

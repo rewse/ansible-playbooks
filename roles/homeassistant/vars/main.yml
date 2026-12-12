@@ -19,8 +19,6 @@ homeassistant_gnucash:
     - 0f2a3e78d611769f83f0cd63fdd38056
     - 59f609a8fa6f52b22c66bf7fb305e40a
     - 8b8926ed0d004c019f4ebba968bd7979
-  # The SFC PLUS rules take effect with the period starting on this day.
-  first_period_start: "2026-12-16"
   password: "{{ lookup('pipe', 'op read \"op://ansible/2wx4ns5tbrm35nevg4ke4ukhmu/password\"') }}"
   # libpq verifies the certificate against this name, so it is the cluster
   # endpoint rather than the rewse-pg.rewse.jp alias.

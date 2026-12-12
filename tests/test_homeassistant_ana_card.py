@@ -40,7 +40,6 @@ INSERT INTO accounts VALUES
 DEFAULTS = {
     "card_account": "card",
     "excluded_accounts": "fees,interest,ana_pay",
-    "first_period_start": "2026-12-16",
     "today": "2027-03-01",
 }
 
@@ -254,9 +253,13 @@ class AnaCardQueryTest(unittest.TestCase):
         self.assertEqual(float(row["total"]), 0)
         self.assertEqual(row["latest_date"], "")
 
-    def test_before_first_period_returns_no_row(self):
+    def test_current_period_before_december_16(self):
+        self.purchase("2025-12-15", "food", 5000)
         self.purchase("2026-12-01", "food", 1000)
-        self.assertEqual(self.rows(today="2026-12-12"), [])
+        (row,) = self.rows(today="2026-12-12")
+        self.assertEqual(row["start_date"], "2025-12-16")
+        self.assertEqual(row["end_date"], "2026-12-15")
+        self.assertEqual(float(row["total"]), 1000)
 
 
 class AnaCardPackageTest(unittest.TestCase):
@@ -352,7 +355,6 @@ class AnaCardWiringTest(unittest.TestCase):
         for key in (
             "gnucash_ana_card_account",
             "gnucash_ana_card_excluded_accounts",
-            "gnucash_ana_card_first_period_start",
             "gnucash_db_url",
         ):
             with self.subTest(key=key):
