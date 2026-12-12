@@ -23,8 +23,9 @@ template:
       # count, except fees, interest, and ANA Pay charges; bank payments,
       # cash advances, cashback, points, and other cards do not. A purchase
       # partly paid from points counts only the card's share, and a refund
-      # subtracts. Split values are in the transaction's currency, so amounts
-      # are converted to the yen the card billed (its split's quantity).
+      # subtracts only what the card was credited. Split values are in the
+      # transaction's currency, so amounts are converted to the yen the card
+      # billed (its split's quantity).
       - action: sql.query
         data:
           db_url: !secret gnucash_db_url
@@ -71,7 +72,7 @@ template:
             )
             SELECT a.start_date, a.end_date,
                    coalesce(sum(CASE WHEN c.countable > 0 THEN least(c.card_amount, c.countable)
-                                     ELSE c.countable END), 0) AS total,
+                                     ELSE greatest(c.countable, least(c.card_amount, 0)) END), 0) AS total,
                    max(c.post_date) FILTER (WHERE c.countable <> 0) AS latest_date,
                    (SELECT name FROM accounts, params WHERE guid = params.card) AS card_name
             FROM active a

@@ -214,6 +214,11 @@ class AnaCardQueryTest(unittest.TestCase):
         self.add("2027-01-10", ("card", -8000), ("points", -2000), ("food", 10000))
         self.assertEqual(self.total(), 8000)
 
+    def test_mixed_payment_refund_subtracts_only_card_amount(self):
+        self.add("2027-01-10", ("card", -8000), ("points", -2000), ("food", 10000))
+        self.add("2027-01-20", ("card", 8000), ("points", 2000), ("food", -10000))
+        self.assertEqual(self.total(), 0)
+
     def test_foreign_currency_purchase_counts_the_card_yen_amount(self):
         # A purchase recorded in USD: values are dollars, and the card split's
         # quantity is the yen it billed.
