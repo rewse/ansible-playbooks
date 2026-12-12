@@ -8,7 +8,7 @@
 
 **Tech Stack:** Ansible（`roles/homeassistant`）、Home Assistant（trigger-based template、`sql.query`）、PostgreSQL 16（Aurora `rewse-pg` の `gnucash` データベース）、pytest（ローカルの `initdb`/`pg_ctl` で SQL を検証）
 
-**Spec:** `docs/superpowers/specs/2026-12-12-ana-card-spend-sensor-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-12-12-ana-card-spend-sensor-design.md`
 
 ## Global Constraints
 
