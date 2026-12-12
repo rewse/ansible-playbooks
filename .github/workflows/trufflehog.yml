@@ -13,7 +13,7 @@ jobs:
     name: Secret Sweep
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -21,6 +21,6 @@ jobs:
           # only when it checks out main, even when dispatched on another ref.
           ref: main
 
-      - uses: rewse/actions/trufflehog@3858997138f0b99bd5ef5d1d18d54e254003e0bb  # v2.2.0
+      - uses: rewse/actions/trufflehog@v2.2.0
         with:
           extra-args: --results=verified,unknown
