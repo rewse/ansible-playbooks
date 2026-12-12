@@ -1,3 +1,20 @@
+- id: automation.info_ana_card_annual_spend
+  alias: "INFO: ANA Card Annual Spend"
+  triggers:
+    # Only off to on, so a state restored at startup or a recovery from
+    # unavailable does not notify a second time.
+    - trigger: state
+      entity_id: binary_sensor.ana_card_annual_spend_near_goal
+      from: "off"
+      to: "on"
+  actions:
+    - action: notify.tats_devices
+      data:
+        title: "✈️ ANA Card"
+        message: >-
+          今期のANAカード決済額が{{ '{:,.0f}'.format(states('sensor.ana_card_annual_spend') | float(0)) }}円になりました（{{ state_attr('sensor.ana_card_annual_spend', 'Latest Date') }}までの取引）。ANAのご利用実績照会で300万円に届いたか確認してください
+        data:
+          url: "/lovelace/others"
 - id: automation.info_aplus
   alias: "INFO: Aplus"
   triggers:
