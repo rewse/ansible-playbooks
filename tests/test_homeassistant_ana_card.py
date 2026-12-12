@@ -20,7 +20,8 @@ CREATE TABLE accounts (guid text PRIMARY KEY, name text, account_type text);
 CREATE TABLE transactions (guid text PRIMARY KEY, post_date timestamp);
 CREATE TABLE splits (
   guid text PRIMARY KEY, tx_guid text, account_guid text,
-  value_num bigint, value_denom bigint
+  value_num bigint, value_denom bigint,
+  quantity_num bigint, quantity_denom bigint
 );
 INSERT INTO accounts VALUES
   ('card', 'card', 'CREDIT'),
@@ -141,12 +142,16 @@ class AnaCardQueryTest(unittest.TestCase):
         self.tx_count = 0
 
     def add(self, date, *splits):
-        """Add a transaction; each split is (account, value), card charges negative."""
+        """Add a transaction of (account, value[, quantity]) splits.
+
+        Card charges are negative. A split without a quantity has the value as
+        its quantity, as in a transaction in the account's own currency.
+        """
         self.tx_count += 1
         tx = f"t{self.tx_count}"
         rows = ", ".join(
-            f"('{tx}s{i}', '{tx}', '{account}', {value}, 1)"
-            for i, (account, value) in enumerate(splits)
+            f"('{tx}s{i}', '{tx}', '{split[0]}', {split[1]}, 1, {split[-1]}, 1)"
+            for i, split in enumerate(splits)
         )
         self.psql(
             f"INSERT INTO transactions VALUES ('{tx}', '{date} 10:59:00');"
@@ -209,6 +214,17 @@ class AnaCardQueryTest(unittest.TestCase):
     def test_mixed_payment_counts_only_card_amount(self):
         self.add("2027-01-10", ("card", -8000), ("points", -2000), ("food", 10000))
         self.assertEqual(self.total(), 8000)
+
+    def test_foreign_currency_purchase_counts_the_card_yen_amount(self):
+        # A purchase recorded in USD: values are dollars, and the card split's
+        # quantity is the yen it billed.
+        self.add("2027-01-10", ("card", -100, -15000), ("food", 100, 100))
+        self.assertEqual(self.total(), 15000)
+
+    def test_foreign_currency_refund_subtracts_the_card_yen_amount(self):
+        self.add("2027-01-10", ("card", -100, -15000), ("food", 100, 100))
+        self.add("2027-01-20", ("card", 40, 6000), ("food", -40, -40))
+        self.assertEqual(self.total(), 9000)
 
     def test_other_card_not_counted(self):
         self.purchase("2027-01-10", "food", 9999, card="other_card")

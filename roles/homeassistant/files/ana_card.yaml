@@ -24,7 +24,8 @@ template:
       # count, except fees, interest, and ANA Pay charges; bank payments,
       # cash advances, cashback, points, and other cards do not. A purchase
       # partly paid from points counts only the card's share, and a refund
-      # subtracts. No row is returned before the first period.
+      # subtracts. Split values are in the transaction's currency, so amounts
+      # are converted to the yen the card billed (its split's quantity). No row is returned before the first period.
       - action: sql.query
         data:
           db_url: !secret gnucash_db_url
@@ -49,7 +50,8 @@ template:
             ),
             card_tx AS (
               SELECT s.tx_guid, max(t.post_date)::date AS post_date,
-                     -sum(s.value_num::numeric / s.value_denom) AS card_amount
+                     -sum(s.quantity_num::numeric / s.quantity_denom) AS card_amount,
+                     -sum(s.value_num::numeric / s.value_denom) AS card_value
               FROM splits s
               JOIN transactions t ON t.guid = s.tx_guid
               CROSS JOIN params p CROSS JOIN active a
@@ -61,13 +63,14 @@ template:
               SELECT c.post_date, c.card_amount,
                      coalesce(sum(o.value_num::numeric / o.value_denom)
                               FILTER (WHERE acc.account_type IN ('EXPENSE', 'ASSET')
-                                        AND NOT acc.guid = ANY (p.excluded)), 0) AS countable
+                                        AND NOT acc.guid = ANY (p.excluded)), 0)
+                       * coalesce(c.card_amount / nullif(c.card_value, 0), 0) AS countable
               FROM card_tx c
               JOIN splits o ON o.tx_guid = c.tx_guid
               JOIN accounts acc ON acc.guid = o.account_guid
               CROSS JOIN params p
               WHERE o.account_guid <> p.card
-              GROUP BY c.tx_guid, c.post_date, c.card_amount
+              GROUP BY c.tx_guid, c.post_date, c.card_amount, c.card_value
             )
             SELECT a.start_date, a.end_date,
                    coalesce(sum(CASE WHEN c.countable > 0 THEN least(c.card_amount, c.countable)
