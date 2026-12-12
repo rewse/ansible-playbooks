@@ -372,5 +372,47 @@ class AnaCardWiringTest(unittest.TestCase):
                 self.assertRegex(guid, r"^[0-9a-f]{32}$")
 
 
+class AnaCardNotificationTest(unittest.TestCase):
+    def automation(self):
+        automations = yaml.safe_load(
+            (ROLE / "files" / "automations-info.yaml").read_text()
+        )
+        (automation,) = [
+            a for a in automations if a["id"] == "automation.info_ana_card_annual_spend"
+        ]
+        return automation
+
+    def test_notifies_once_on_crossing(self):
+        # Only off to on: a restored state or a recovery from unavailable must
+        # not notify again.
+        (trigger,) = self.automation()["triggers"]
+        self.assertEqual(trigger["trigger"], "state")
+        self.assertEqual(
+            trigger["entity_id"], "binary_sensor.ana_card_annual_spend_near_goal"
+        )
+        self.assertEqual(trigger["from"], "off")
+        self.assertEqual(trigger["to"], "on")
+
+    def test_message_tells_the_total_and_its_date(self):
+        (notify,) = [
+            step
+            for step in self.automation()["actions"]
+            if step.get("action") == "notify.tats_devices"
+        ]
+        states = {"sensor.ana_card_annual_spend": "2912345.0"}
+        attributes = {("sensor.ana_card_annual_spend", "Latest Date"): "2027-09-30"}
+        message = (
+            jinja2.Environment(undefined=jinja2.StrictUndefined)
+            .from_string(notify["data"]["message"])
+            .render(
+                states=lambda entity_id: states[entity_id],
+                state_attr=lambda entity_id, name: attributes[(entity_id, name)],
+            )
+        )
+        self.assertIn("2,912,345", message)
+        self.assertIn("2027-09-30", message)
+        self.assertEqual(notify["data"]["data"]["url"], "/lovelace/others")
+
+
 if __name__ == "__main__":
     unittest.main()
