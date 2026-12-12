@@ -19,6 +19,18 @@
     mode: "0644"
   notify: Restart Home Assistant
 
+- name: configuration | Download RDS CA bundle
+  # The GnuCash connection verifies the database certificate against this
+  # bundle, read in the container as /config/rds-global-bundle.pem.
+  ansible.builtin.get_url:
+    url: "{{ homeassistant_gnucash.ca_url }}"
+    dest: /srv/homeassistant/config/rds-global-bundle.pem
+    checksum: "{{ homeassistant_gnucash.ca_checksum }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Home Assistant
+
 - name: configuration | Deploy secrets
   ansible.builtin.template:
     src: secrets.yaml.j2

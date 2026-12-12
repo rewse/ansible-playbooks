@@ -5,6 +5,27 @@ homeassistant_alexa_client:
 homeassistant_gmail:
   address: "{{ lookup('pipe', 'op read op://ansible/pp4axkz5nfgteolioy6futabra/username') }}"
   password: "{{ lookup('pipe', 'op read op://ansible/pp4axkz5nfgteolioy6futabra/credential') }}"
+# Read-only access to GnuCash for the ANA card annual spend sensor.
+homeassistant_gnucash:
+  # The card whose spending counts toward the SFC goal. ANA does not count a
+  # card's spending from before a brand change, so when the replacement SFC
+  # card arrives, put its account GUID here and run the
+  # homeassistant_configuration tag.
+  ana_card_account: a514183801f346488854331063ffa0fa
+  ca_checksum: sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b
+  ca_url: https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+  # Counterpart accounts ANA does not count: fees, interest, and ANA Pay.
+  excluded_accounts:
+    - 0f2a3e78d611769f83f0cd63fdd38056
+    - 59f609a8fa6f52b22c66bf7fb305e40a
+    - 8b8926ed0d004c019f4ebba968bd7979
+  # The SFC PLUS rules take effect with the period starting on this day.
+  first_period_start: "2026-12-16"
+  password: "{{ lookup('pipe', 'op read \"op://ansible/2wx4ns5tbrm35nevg4ke4ukhmu/password\"') }}"
+  # libpq verifies the certificate against this name, so it is the cluster
+  # endpoint rather than the rewse-pg.rewse.jp alias.
+  tls_host: rewse-pg.cluster-c8xun5aepybs.ap-northeast-1.rds.amazonaws.com
+  username: "{{ lookup('pipe', 'op read \"op://ansible/2wx4ns5tbrm35nevg4ke4ukhmu/username\"') }}"
 homeassistant_token: "{{ lookup('pipe', 'op read \"op://ansible/jdyfywcw5p3xcet3nxlkvlbonm/credential\"') }}"
 homeassistant_latlng:
   home:
@@ -31,6 +52,7 @@ homeassistant_tesla_fleet:
 homeassistant_config_files:
   - alarm_control_panels.yaml
   - alexa.yaml
+  - ana_card.yaml
   - command_lines.yaml
   - customize.yaml
   - homekit.yaml

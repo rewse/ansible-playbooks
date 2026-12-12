@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import urllib.parse
 
 import jinja2
 import yaml
@@ -55,13 +56,17 @@ def template_config():
 
 def query_step():
     return next(
-        step for step in template_config()["actions"] if step.get("action") == "sql.query"
+        step
+        for step in template_config()["actions"]
+        if step.get("action") == "sql.query"
     )
 
 
 def render_query(**values):
     """Render the package's SQL the way Home Assistant renders the action."""
-    return jinja2.Template(query_step()["data"]["query"]).render(**{**DEFAULTS, **values})
+    return jinja2.Template(query_step()["data"]["query"]).render(
+        **{**DEFAULTS, **values}
+    )
 
 
 def entity(domain, unique_id):
@@ -83,8 +88,15 @@ class AnaCardQueryTest(unittest.TestCase):
         )
         subprocess.run(
             [
-                "pg_ctl", "-D", str(cls.data), "-w", "-l", str(cls.data / "log"),
-                "-o", f"-k {cls.socket} -c listen_addresses=''", "start",
+                "pg_ctl",
+                "-D",
+                str(cls.data),
+                "-w",
+                "-l",
+                str(cls.data / "log"),
+                "-o",
+                f"-k {cls.socket} -c listen_addresses=''",
+                "start",
             ],
             check=True,
             capture_output=True,
@@ -93,14 +105,30 @@ class AnaCardQueryTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         subprocess.run(
-            ["pg_ctl", "-D", str(cls.data), "-m", "fast", "stop"], check=True, capture_output=True
+            ["pg_ctl", "-D", str(cls.data), "-m", "fast", "stop"],
+            check=True,
+            capture_output=True,
         )
         cls.tmp.cleanup()
 
     def psql(self, sql):
         result = subprocess.run(
-            ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-At", "-F", "|",
-             "-h", self.socket, "-U", "postgres", "-d", "postgres"],
+            [
+                "psql",
+                "-X",
+                "-q",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-At",
+                "-F",
+                "|",
+                "-h",
+                self.socket,
+                "-U",
+                "postgres",
+                "-d",
+                "postgres",
+            ],
             input=sql,
             check=True,
             capture_output=True,
@@ -130,8 +158,12 @@ class AnaCardQueryTest(unittest.TestCase):
 
     def rows(self, **values):
         return [
-            dict(zip(["start_date", "end_date", "total", "latest_date", "card_name"],
-                     line.split("|")))
+            dict(
+                zip(
+                    ["start_date", "end_date", "total", "latest_date", "card_name"],
+                    line.split("|"),
+                )
+            )
             for line in self.psql(render_query(**values) + ";").splitlines()
         ]
 
@@ -224,7 +256,9 @@ class AnaCardPackageTest(unittest.TestCase):
             ("binary_sensor", "binary_sensor.ana_card_annual_spend_near_goal"),
         ):
             with self.subTest(entity=unique_id):
-                availability = jinja2.Template(entity(domain, unique_id)["availability"])
+                availability = jinja2.Template(
+                    entity(domain, unique_id)["availability"]
+                )
                 self.assertEqual(availability.render(spend={"result": []}), "False")
                 self.assertEqual(
                     availability.render(spend={"result": [{"total": 0.0}]}), "True"
@@ -233,22 +267,109 @@ class AnaCardPackageTest(unittest.TestCase):
     def test_templates_render_without_a_period(self):
         strict = jinja2.Environment(undefined=jinja2.StrictUndefined)
         sensor = entity("sensor", "sensor.ana_card_annual_spend")
-        near_goal = entity("binary_sensor", "binary_sensor.ana_card_annual_spend_near_goal")
-        templates = [sensor["state"], near_goal["state"], *sensor["attributes"].values()]
+        near_goal = entity(
+            "binary_sensor", "binary_sensor.ana_card_annual_spend_near_goal"
+        )
+        templates = [
+            sensor["state"],
+            near_goal["state"],
+            *sensor["attributes"].values(),
+        ]
         for source in templates:
             with self.subTest(template=source):
                 strict.from_string(source).render(spend={"result": []})
 
     def test_sensor_state_is_total(self):
-        state = jinja2.Template(entity("sensor", "sensor.ana_card_annual_spend")["state"])
+        state = jinja2.Template(
+            entity("sensor", "sensor.ana_card_annual_spend")["state"]
+        )
         self.assertEqual(state.render(spend={"result": [{"total": 1234.0}]}), "1234.0")
 
     def test_near_goal_turns_on_at_2_9_million(self):
         state = jinja2.Template(
-            entity("binary_sensor", "binary_sensor.ana_card_annual_spend_near_goal")["state"]
+            entity("binary_sensor", "binary_sensor.ana_card_annual_spend_near_goal")[
+                "state"
+            ]
         )
-        self.assertEqual(state.render(spend={"result": [{"total": 2899999.0}]}), "False")
+        self.assertEqual(
+            state.render(spend={"result": [{"total": 2899999.0}]}), "False"
+        )
         self.assertEqual(state.render(spend={"result": [{"total": 2900000.0}]}), "True")
+
+
+class AnaCardWiringTest(unittest.TestCase):
+    def test_package_is_loaded(self):
+        configuration = (ROLE / "templates" / "configuration.yaml.j2").read_text()
+        config = yaml.safe_load(
+            configuration.replace("!include_dir_merge_named ", "")
+            .replace("!include_dir_merge_list ", "")
+            .replace("!include ", "")
+            .replace("!secret ", "")
+            .replace("{{ ansible_managed | comment }}", "")
+        )
+        self.assertEqual(
+            config["homeassistant"]["packages"], {"ana_card": "ana_card.yaml"}
+        )
+
+    def test_package_is_copied(self):
+        files = yaml.safe_load((ROLE / "vars" / "main.yml").read_text())[
+            "homeassistant_config_files"
+        ]
+        self.assertIn("ana_card.yaml", files)
+        self.assertEqual(files, sorted(files))
+
+    def test_secrets_define_every_key_the_package_reads(self):
+        secrets = (ROLE / "templates" / "secrets.yaml.j2").read_text()
+        keys = {line.split(":", 1)[0] for line in secrets.splitlines() if ":" in line}
+        package = PACKAGE.read_text()
+        for key in (
+            "gnucash_ana_card_account",
+            "gnucash_ana_card_excluded_accounts",
+            "gnucash_ana_card_first_period_start",
+            "gnucash_db_url",
+        ):
+            with self.subTest(key=key):
+                self.assertIn(f"!secret {key}", package)
+                self.assertIn(key, keys)
+
+    def test_db_url_survives_special_characters_in_the_password(self):
+        password = "a/b@c:d'e%f#g?h&i j"
+        env = jinja2.Environment(variable_start_string="[%", variable_end_string="%]")
+        line = next(
+            line
+            for line in (ROLE / "templates" / "secrets.yaml.j2")
+            .read_text()
+            .splitlines()
+            if line.startswith("gnucash_db_url:")
+        )
+        rendered = env.from_string(line).render(
+            homeassistant_gnucash={
+                "password": password,
+                "tls_host": "db.example.com",
+                "username": "reader",
+            },
+        )
+        url = urllib.parse.urlsplit(yaml.safe_load(rendered)["gnucash_db_url"])
+        self.assertEqual(urllib.parse.unquote(url.password), password)
+        self.assertEqual(url.hostname, "db.example.com")
+        self.assertEqual(url.path, "/gnucash")
+        self.assertEqual(
+            urllib.parse.parse_qs(url.query),
+            {
+                "sslmode": ["verify-full"],
+                "sslrootcert": ["/config/rds-global-bundle.pem"],
+            },
+        )
+
+    def test_account_guids_are_plain_hex(self):
+        # The GUIDs are pasted into the SQL, so anything but hex would be
+        # injected into the query.
+        gnucash = yaml.safe_load((ROLE / "vars" / "main.yml").read_text())[
+            "homeassistant_gnucash"
+        ]
+        for guid in [gnucash["ana_card_account"], *gnucash["excluded_accounts"]]:
+            with self.subTest(guid=guid):
+                self.assertRegex(guid, r"^[0-9a-f]{32}$")
 
 
 if __name__ == "__main__":
