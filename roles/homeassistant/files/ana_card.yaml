@@ -61,10 +61,10 @@ template:
             ),
             counted AS (
               SELECT c.post_date, c.card_amount,
-                     coalesce(sum(o.value_num::numeric / o.value_denom)
+                     coalesce(coalesce(sum(o.value_num::numeric / o.value_denom)
                               FILTER (WHERE acc.account_type IN ('EXPENSE', 'ASSET')
                                         AND NOT acc.guid = ANY (p.excluded)), 0)
-                       * coalesce(c.card_amount / nullif(c.card_value, 0), 0) AS countable
+                              * c.card_amount / nullif(c.card_value, 0), 0) AS countable
               FROM card_tx c
               JOIN splits o ON o.tx_guid = c.tx_guid
               JOIN accounts acc ON acc.guid = o.account_guid

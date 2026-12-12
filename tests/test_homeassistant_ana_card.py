@@ -226,6 +226,12 @@ class AnaCardQueryTest(unittest.TestCase):
         self.add("2027-01-20", ("card", 40, 6000), ("food", -40, -40))
         self.assertEqual(self.total(), 9000)
 
+    def test_foreign_currency_conversion_is_exact(self):
+        # 10 / 3 has no exact decimal; the yen amount must still come out whole.
+        self.add("2027-01-10", ("card", -3, -10), ("food", 3, 3))
+        (row,) = self.rows()
+        self.assertEqual(row["total"].rstrip("0").rstrip("."), "10")
+
     def test_other_card_not_counted(self):
         self.purchase("2027-01-10", "food", 9999, card="other_card")
         self.assertEqual(self.total(), 0)
