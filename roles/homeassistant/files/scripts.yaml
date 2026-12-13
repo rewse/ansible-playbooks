@@ -27,7 +27,7 @@ darken_living_room:
     - if:
         - condition: state
           entity_id:
-            - switch.living_room_floor_heater_south_operation_status
+            - switch.living_room_floor_heater_south
             - switch.living_room_floor_heater_north_operation_status
           match: any
           state: "on"
@@ -35,7 +35,7 @@ darken_living_room:
         - action: switch.turn_off
           target:
             entity_id:
-              - switch.living_room_floor_heater_south_operation_status
+              - switch.living_room_floor_heater_south
               - switch.living_room_floor_heater_north_operation_status
         - action: notify.tats_devices
           data:

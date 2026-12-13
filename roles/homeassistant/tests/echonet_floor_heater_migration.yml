@@ -5,14 +5,9 @@
   gather_facts: false
   vars:
     floor_heater_operation_status_entities:
-      - switch.living_room_floor_heater_south_operation_status
+      - switch.living_room_floor_heater_south
       - switch.living_room_floor_heater_north_operation_status
   tasks:
-    - name: Check retired switch file
-      ansible.builtin.stat:
-        path: "{{ playbook_dir }}/../files/switches.yaml"
-      register: homeassistant_switches_file
-
     - name: Read configurations
       ansible.builtin.set_fact:
         homeassistant_alarm_automations_raw: >-
@@ -29,6 +24,8 @@
           {{ lookup('file', '../vars/main.yml') }}
         homeassistant_scripts: >-
           {{ lookup('file', '../files/scripts.yaml') | from_yaml }}
+        homeassistant_switches_raw: >-
+          {{ lookup('file', '../files/switches.yaml') }}
         homeassistant_templates_raw: >-
           {{ lookup('file', '../files/templates.yaml') }}
 
@@ -59,7 +56,8 @@
     - name: Verify retired configuration
       ansible.builtin.assert:
         that:
-          - not homeassistant_switches_file.stat.exists
+          - "'switch.living_room_floor_heating' not in homeassistant_switches_raw"
+          - "'switch.study_floor_heating' not in homeassistant_switches_raw"
           - "'binary_sensor.living_room_floor_thermometer_connectivity' not in homeassistant_templates_raw"
           - "'sensor.living_room_floor_heating_effect' not in homeassistant_templates_raw"
           - "'sensor.living_room_floor_thermometer_temperature' not in homeassistant_templates_raw"
@@ -71,9 +69,8 @@
           - "'binary_sensor.living_room_floor_thermometer_connectivity' not in homeassistant_alarm_automations_raw"
           - "'switch.living_area_floor_heatings' not in homeassistant_alexa_raw"
           - "'switch.living_room_floor_heater_north_operation_status' not in homeassistant_alexa_raw"
-          - "'switch.living_room_floor_heater_south_operation_status' in homeassistant_alexa_raw"
-          - "'switch: !include switches.yaml' not in homeassistant_configuration_raw"
-          - "'switches.yaml' not in homeassistant_role_vars_raw"
+          - "'switch.living_room_floor_heater_south' in homeassistant_alexa_raw"
+          - "'switch.living_room_floor_heater_south_operation_status' not in homeassistant_alexa_raw"
           - "'template: !include templates.yaml' in homeassistant_configuration_raw"
           - "'templates.yaml' in homeassistant_role_vars_raw"
 

@@ -1,0 +1,8 @@
+# The south floor heats through two ECHONET Lite zones that the remote turns
+# on and off together; it heats while either zone is on.
+- platform: group
+  unique_id: switch.living_room_floor_heater_south
+  name: "Floor Heater South"
+  entities:
+    - switch.living_room_floor_heater_south_primary_operation_status
+    - switch.living_room_floor_heater_south_secondary_operation_status
