@@ -969,7 +969,7 @@
               state: "on"
             - condition: state
               entity_id:
-                - switch.living_room_floor_heater_south_operation_status
+                - switch.living_room_floor_heater_south
                 - switch.living_room_floor_heater_north_operation_status
               match: any
               state: "on"
@@ -1243,13 +1243,13 @@
   triggers:
     - id: living_room_off
       trigger: state
-      entity_id: switch.living_room_floor_heater_south_operation_status
+      entity_id: switch.living_room_floor_heater_south
       to: "off"
       for:
         seconds: 10
     - id: living_room_on
       trigger: state
-      entity_id: switch.living_room_floor_heater_south_operation_status
+      entity_id: switch.living_room_floor_heater_south
       to: "on"
       for:
         seconds: 10
@@ -1270,10 +1270,10 @@
     # switch may have changed more recently; follow only the newer change.
     - condition: template
       value_template: >-
-        {% if trigger.entity_id == 'switch.living_room_floor_heater_south_operation_status' %}
+        {% if trigger.entity_id == 'switch.living_room_floor_heater_south' %}
           {{ trigger.to_state.last_changed > states.switch.living_room_floor_heater_north_operation_status.last_changed }}
         {% else %}
-          {{ trigger.to_state.last_changed > states.switch.living_room_floor_heater_south_operation_status.last_changed }}
+          {{ trigger.to_state.last_changed > states.switch.living_room_floor_heater_south.last_changed }}
         {% endif %}
   actions:
     - choose:
@@ -1301,22 +1301,22 @@
             - condition: trigger
               id: study_off
             - condition: state
-              entity_id: switch.living_room_floor_heater_south_operation_status
+              entity_id: switch.living_room_floor_heater_south
               state: "on"
           sequence:
             - action: switch.turn_off
               target:
-                entity_id: switch.living_room_floor_heater_south_operation_status
+                entity_id: switch.living_room_floor_heater_south
         - conditions:
             - condition: trigger
               id: study_on
             - condition: state
-              entity_id: switch.living_room_floor_heater_south_operation_status
+              entity_id: switch.living_room_floor_heater_south
               state: "off"
           sequence:
             - action: switch.turn_on
               target:
-                entity_id: switch.living_room_floor_heater_south_operation_status
+                entity_id: switch.living_room_floor_heater_south
   mode: queued
   max: 4
   trace:
@@ -1357,7 +1357,7 @@
               state: "on"
             - condition: state
               entity_id:
-                - switch.living_room_floor_heater_south_operation_status
+                - switch.living_room_floor_heater_south
                 - switch.living_room_floor_heater_north_operation_status
               match: any
               state: "off"
@@ -1389,7 +1389,7 @@
                     - action: switch.turn_on
                       target:
                         entity_id:
-                          - switch.living_room_floor_heater_south_operation_status
+                          - switch.living_room_floor_heater_south
                           - switch.living_room_floor_heater_north_operation_status
                     - action: notify.all_devices
                       data:
@@ -1410,7 +1410,7 @@
                 hours: 1
             - condition: state
               entity_id:
-                - switch.living_room_floor_heater_south_operation_status
+                - switch.living_room_floor_heater_south
                 - switch.living_room_floor_heater_north_operation_status
               match: any
               state: "on"
@@ -1422,7 +1422,7 @@
             - action: switch.turn_off
               target:
                 entity_id:
-                  - switch.living_room_floor_heater_south_operation_status
+                  - switch.living_room_floor_heater_south
                   - switch.living_room_floor_heater_north_operation_status
             - action: notify.all_devices
               data:

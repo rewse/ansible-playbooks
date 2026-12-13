@@ -22,7 +22,7 @@ smart_home:
       - climate.living_room_hvac
       - cover.mom_s_room_curtains
       - fan.living_room_ceiling_fans
-      - switch.living_room_floor_heater_south_operation_status
+      - switch.living_room_floor_heater_south
       - light.bathroom_lights
       - light.mom_s_room_light
       - light.living_room_dimming_downlights
@@ -81,7 +81,7 @@ smart_home:
       name: ママの部屋のカーテン
     fan.living_room_ceiling_fans:
       name: リビングのシーリングファン
-    switch.living_room_floor_heater_south_operation_status:
+    switch.living_room_floor_heater_south:
       name: リビングの床暖房
       display_categories: SWITCH
     light.bathroom_lights:

@@ -34,14 +34,14 @@
           - homeassistant_floor_heater_sync_automation.triggers[0].trigger == 'state'
           - >-
             homeassistant_floor_heater_sync_automation.triggers[0].entity_id
-            == 'switch.living_room_floor_heater_south_operation_status'
+            == 'switch.living_room_floor_heater_south'
           - homeassistant_floor_heater_sync_automation.triggers[0].to == 'off'
           - homeassistant_floor_heater_sync_automation.triggers[0]['for'].seconds == 10
           - homeassistant_floor_heater_sync_automation.triggers[1].id == 'living_room_on'
           - homeassistant_floor_heater_sync_automation.triggers[1].trigger == 'state'
           - >-
             homeassistant_floor_heater_sync_automation.triggers[1].entity_id
-            == 'switch.living_room_floor_heater_south_operation_status'
+            == 'switch.living_room_floor_heater_south'
           - homeassistant_floor_heater_sync_automation.triggers[1].to == 'on'
           - homeassistant_floor_heater_sync_automation.triggers[1]['for'].seconds == 10
           - homeassistant_floor_heater_sync_automation.triggers[2].id == 'study_off'
@@ -91,26 +91,26 @@
             == 'study_off'
           - >-
             homeassistant_floor_heater_sync_automation.actions[0].choose[2].conditions[1].entity_id
-            == 'switch.living_room_floor_heater_south_operation_status'
+            == 'switch.living_room_floor_heater_south'
           - homeassistant_floor_heater_sync_automation.actions[0].choose[2].conditions[1].state == 'on'
           - >-
             homeassistant_floor_heater_sync_automation.actions[0].choose[2].sequence[0].action
             == 'switch.turn_off'
           - >-
             homeassistant_floor_heater_sync_automation.actions[0].choose[2].sequence[0].target.entity_id
-            == 'switch.living_room_floor_heater_south_operation_status'
+            == 'switch.living_room_floor_heater_south'
           - >-
             homeassistant_floor_heater_sync_automation.actions[0].choose[3].conditions[0].id
             == 'study_on'
           - >-
             homeassistant_floor_heater_sync_automation.actions[0].choose[3].conditions[1].entity_id
-            == 'switch.living_room_floor_heater_south_operation_status'
+            == 'switch.living_room_floor_heater_south'
           - homeassistant_floor_heater_sync_automation.actions[0].choose[3].conditions[1].state == 'off'
           - >-
             homeassistant_floor_heater_sync_automation.actions[0].choose[3].sequence[0].action
             == 'switch.turn_on'
           - >-
             homeassistant_floor_heater_sync_automation.actions[0].choose[3].sequence[0].target.entity_id
-            == 'switch.living_room_floor_heater_south_operation_status'
+            == 'switch.living_room_floor_heater_south'
           - homeassistant_floor_heater_sync_automation.mode == 'queued'
           - homeassistant_floor_heater_sync_automation.max == 4

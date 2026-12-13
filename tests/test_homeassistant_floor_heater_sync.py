@@ -13,7 +13,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILES = REPO_ROOT / "roles" / "homeassistant" / "files"
 AUTOMATION_ID = "automation.living_room_sync_floor_heater_operation_status"
 NORTH = "switch.living_room_floor_heater_north_operation_status"
-SOUTH = "switch.living_room_floor_heater_south_operation_status"
+SOUTH = "switch.living_room_floor_heater_south"
 SOUTH_GROUP = "switch.living_room_floor_heater_south"
 SOUTH_MEMBERS = [
     "switch.living_room_floor_heater_south_primary_operation_status",
@@ -98,13 +98,51 @@ class FloorHeaterSouthGroupTest(unittest.TestCase):
 
     def test_switches_file_is_included(self):
         configuration = (
-            REPO_ROOT / "roles" / "homeassistant" / "templates" / "configuration.yaml.j2"
+            REPO_ROOT
+            / "roles"
+            / "homeassistant"
+            / "templates"
+            / "configuration.yaml.j2"
         ).read_text()
         self.assertIn("switch: !include switches.yaml", configuration)
         role_vars = yaml.safe_load(
             (REPO_ROOT / "roles" / "homeassistant" / "vars" / "main.yml").read_text()
         )
         self.assertIn("switches.yaml", role_vars["homeassistant_config_files"])
+
+
+OLD_SOUTH = "switch.living_room_floor_heater_south_operation_status"
+
+
+class HomeAssistantLoader(yaml.SafeLoader):
+    """Load Home Assistant YAML, keeping !secret values as their names."""
+
+
+HomeAssistantLoader.add_constructor(
+    "!secret", lambda loader, node: loader.construct_scalar(node)
+)
+
+
+class FloorHeaterSouthReferenceTest(unittest.TestCase):
+    def test_no_file_refers_to_a_single_south_zone(self):
+        for path in sorted(FILES.glob("*.yaml")):
+            if path.name == "switches.yaml":
+                continue
+            with self.subTest(file=path.name):
+                text = path.read_text()
+                self.assertNotIn(OLD_SOUTH, text)
+                self.assertNotIn("south_primary_operation_status", text)
+                self.assertNotIn("south_secondary_operation_status", text)
+
+    def test_alexa_exposes_south_group_with_name(self):
+        alexa = yaml.load(
+            (FILES / "alexa.yaml").read_text(), Loader=HomeAssistantLoader
+        )
+        smart_home = alexa["smart_home"]
+        self.assertIn(SOUTH_GROUP, smart_home["filter"]["include_entities"])
+        self.assertEqual(
+            smart_home["entity_config"][SOUTH_GROUP]["name"], "リビングの床暖房"
+        )
 
 
 if __name__ == "__main__":

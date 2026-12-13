@@ -5,7 +5,7 @@
   gather_facts: false
   vars:
     floor_heater_operation_status_entities:
-      - switch.living_room_floor_heater_south_operation_status
+      - switch.living_room_floor_heater_south
       - switch.living_room_floor_heater_north_operation_status
   tasks:
     - name: Read configurations
@@ -69,7 +69,8 @@
           - "'binary_sensor.living_room_floor_thermometer_connectivity' not in homeassistant_alarm_automations_raw"
           - "'switch.living_area_floor_heatings' not in homeassistant_alexa_raw"
           - "'switch.living_room_floor_heater_north_operation_status' not in homeassistant_alexa_raw"
-          - "'switch.living_room_floor_heater_south_operation_status' in homeassistant_alexa_raw"
+          - "'switch.living_room_floor_heater_south' in homeassistant_alexa_raw"
+          - "'switch.living_room_floor_heater_south_operation_status' not in homeassistant_alexa_raw"
           - "'template: !include templates.yaml' in homeassistant_configuration_raw"
           - "'templates.yaml' in homeassistant_role_vars_raw"
 
