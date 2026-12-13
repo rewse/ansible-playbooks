@@ -8,7 +8,7 @@
 
 **Tech Stack:** Home Assistant YAML 設定、Ansible (`roles/homeassistant`)、pytest + PyYAML + jinja2、ansible-core の assert テストプレイブック、mcporter (`home-assistant` サーバー)
 
-**Spec:** `docs/superpowers/specs/2026-12-13-floor-heater-south-group-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-12-13-floor-heater-south-group-design.md`
 
 ## Global Constraints
 
