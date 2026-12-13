@@ -118,9 +118,12 @@ class HomeAssistantLoader(yaml.SafeLoader):
     """Load Home Assistant YAML, keeping !secret values as their names."""
 
 
-HomeAssistantLoader.add_constructor(
-    "!secret", lambda loader, node: loader.construct_scalar(node)
-)
+def construct_secret(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> str:
+    """Return the name of a !secret reference."""
+    return loader.construct_scalar(node)
+
+
+HomeAssistantLoader.add_constructor("!secret", construct_secret)
 
 
 class FloorHeaterSouthReferenceTest(unittest.TestCase):
