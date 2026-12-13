@@ -60,6 +60,7 @@ homeassistant_config_files:
   - notify.yaml
   - rests.yaml
   - sensors.yaml
+  - switches.yaml
   - templates.yaml
   - utility_meters.yaml
   - zones.yaml

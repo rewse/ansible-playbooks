@@ -14,6 +14,11 @@ FILES = REPO_ROOT / "roles" / "homeassistant" / "files"
 AUTOMATION_ID = "automation.living_room_sync_floor_heater_operation_status"
 NORTH = "switch.living_room_floor_heater_north_operation_status"
 SOUTH = "switch.living_room_floor_heater_south_operation_status"
+SOUTH_GROUP = "switch.living_room_floor_heater_south"
+SOUTH_MEMBERS = [
+    "switch.living_room_floor_heater_south_primary_operation_status",
+    "switch.living_room_floor_heater_south_secondary_operation_status",
+]
 TZ = datetime.timezone(datetime.timedelta(hours=9))
 
 
@@ -71,6 +76,35 @@ class FloorHeaterSyncTest(unittest.TestCase):
 
     def test_newer_north_change_syncs_south(self):
         self.assertTrue(self.passes(NORTH, {NORTH: at(31), SOUTH: at(25)}))
+
+
+class FloorHeaterSouthGroupTest(unittest.TestCase):
+    """The south floor uses two ECHONET zones; HA controls them as one group."""
+
+    def setUp(self):
+        switches = yaml.safe_load((FILES / "switches.yaml").read_text())
+        matches = [s for s in switches if s.get("unique_id") == SOUTH_GROUP]
+        self.assertEqual(len(matches), 1)
+        self.group = matches[0]
+
+    def test_south_group_contains_both_zones(self):
+        self.assertEqual(self.group["platform"], "group")
+        self.assertEqual(self.group["name"], "Floor Heater South")
+        self.assertEqual(self.group["entities"], SOUTH_MEMBERS)
+
+    def test_south_group_is_on_when_any_member_is_on(self):
+        # The south floor heats while either zone is on.
+        self.assertNotIn("all", self.group)
+
+    def test_switches_file_is_included(self):
+        configuration = (
+            REPO_ROOT / "roles" / "homeassistant" / "templates" / "configuration.yaml.j2"
+        ).read_text()
+        self.assertIn("switch: !include switches.yaml", configuration)
+        role_vars = yaml.safe_load(
+            (REPO_ROOT / "roles" / "homeassistant" / "vars" / "main.yml").read_text()
+        )
+        self.assertIn("switches.yaml", role_vars["homeassistant_config_files"])
 
 
 if __name__ == "__main__":
