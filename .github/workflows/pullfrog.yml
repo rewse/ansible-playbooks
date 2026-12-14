@@ -43,7 +43,7 @@ jobs:
       # root action resolves the newest compatible npm release at run time,
       # outside the Dependabot cooldown.
       - name: Run agent
-        uses: pullfrog/pullfrog/pinned@v0.1.168
+        uses: pullfrog/pullfrog/pinned@v0.1.172
         with:
           prompt: ${{ inputs.prompt }}
         env:
