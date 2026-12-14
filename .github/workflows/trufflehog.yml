@@ -21,6 +21,6 @@ jobs:
           # only when it checks out main, even when dispatched on another ref.
           ref: main
 
-      - uses: rewse/actions/trufflehog@v2.2.0
+      - uses: rewse/actions/trufflehog@v2.3.2
         with:
           extra-args: --results=verified,unknown
