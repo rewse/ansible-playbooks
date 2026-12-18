@@ -10,6 +10,7 @@
       ansible.builtin.set_fact:
         teslamate_test_compose_output: "{{ lookup('template', '../templates/compose.yaml.j2') }}"
         teslamate_test_env_output: "{{ lookup('template', '../templates/teslamate.env.j2') }}"
+        teslamate_test_grafana_datasource_output: "{{ lookup('template', '../templates/grafana-datasource.yml.j2') }}"
         teslamate_test_grafana_env_output: "{{ lookup('template', '../templates/grafana.env.j2') }}"
         teslamate_test_grafana_vhost_output: "{{ lookup('template', '../templates/grafana.rewse.jp.conf.j2') }}"
         teslamate_test_vhost_output: "{{ lookup('template', '../templates/teslamate.rewse.jp.conf.j2') }}"
@@ -33,6 +34,8 @@
           - teslamate_test_compose.services.teslamate.extra_hosts == ['host.docker.internal:host-gateway']
           - "'grafana-dashboards' not in teslamate_test_compose_output"
           - "'/srv/teslamate/global-bundle.pem:/etc/ssl/certs/aws-rds-global-bundle.pem:ro' in teslamate_test_compose.services.teslamate.volumes"
+          - "'/srv/teslamate/global-bundle.pem:/etc/ssl/certs/aws-rds-global-bundle.pem:ro' in teslamate_test_compose.services['teslamate-grafana'].volumes"
+          - "'/srv/teslamate/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro' in teslamate_test_compose.services['teslamate-grafana'].volumes"
           - teslamate_database_password not in teslamate_test_compose_output
           - teslamate_encryption_key not in teslamate_test_compose_output
           - teslamate_grafana_admin_password not in teslamate_test_compose_output
@@ -55,7 +58,7 @@
     - name: Verify Grafana environment contract
       ansible.builtin.assert:
         that:
-          - "'DATABASE_SSL_MODE=require' in teslamate_test_grafana_env_output"
+          - "'DATABASE_SSL_MODE=verify-full' in teslamate_test_grafana_env_output"
           - "'DATABASE_HOST=\\\"database.cluster.example.test\\\"' in teslamate_test_grafana_env_output"
           - "'GF_AUTH_ANONYMOUS_ENABLED=false' in teslamate_test_grafana_env_output"
           - "'GF_AUTH_LOGIN_MAXIMUM_INACTIVE_LIFETIME_DURATION=120M' in teslamate_test_grafana_env_output"
@@ -66,6 +69,21 @@
           - (teslamate_grafana_database_password | replace('$', '$$')) in teslamate_test_grafana_env_output
           - (teslamate_database_password | replace('$', '$$')) not in teslamate_test_grafana_env_output
           - (teslamate_grafana_admin_password | replace('$', '$$')) in teslamate_test_grafana_env_output
+
+    - name: Parse Grafana datasource template
+      ansible.builtin.set_fact:
+        teslamate_test_grafana_datasource: >-
+          {{ (teslamate_test_grafana_datasource_output | from_yaml).datasources | first }}
+
+    - name: Verify Grafana datasource contract
+      ansible.builtin.assert:
+        that:
+          - teslamate_test_grafana_datasource.name == 'TeslaMate'
+          - teslamate_test_grafana_datasource.url == 'database.cluster.example.test:5432'
+          - teslamate_test_grafana_datasource.jsonData.sslmode == 'verify-full'
+          - teslamate_test_grafana_datasource.jsonData.sslRootCertFile == '/etc/ssl/certs/aws-rds-global-bundle.pem'
+          - teslamate_test_grafana_datasource.jsonData.tlsConfigurationMethod == 'file-path'
+          - teslamate_grafana_database_password not in teslamate_test_grafana_datasource_output
 
     - name: Verify TeslaMate vhost contract
       ansible.builtin.assert:

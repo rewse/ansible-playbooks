@@ -27,7 +27,9 @@ services:
     ports:
       - "127.0.0.1:{{ teslamate_grafana_port }}:3000"
     volumes:
+      - {{ teslamate_data_dir }}/global-bundle.pem:/etc/ssl/certs/aws-rds-global-bundle.pem:ro
       - {{ teslamate_data_dir }}/grafana:/var/lib/grafana
+      - {{ teslamate_data_dir }}/grafana-datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
       - /etc/localtime:/etc/localtime:ro
     cap_drop:
       - all

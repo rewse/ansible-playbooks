@@ -1,0 +1,28 @@
+---
+{{ ansible_managed | comment }}
+# Mounted over the image's datasource.yml so that Grafana verifies the Aurora
+# certificate against the RDS bundle. Grafana finds the existing datasource by
+# name, so the dashboards keep the uid they reference. Without a version the
+# update applies on every start; editable: false keeps the TLS settings from
+# being changed in the UI. Grafana expands the $DATABASE_* references from the
+# container environment, which keeps the password out of this file.
+apiVersion: 1
+
+datasources:
+  - name: TeslaMate
+    type: postgres
+    url: {{ teslamate_database_tls_host }}:{{ teslamate_database_port }}
+    user: $DATABASE_USER
+    access: proxy
+    basicAuth: false
+    withCredentials: false
+    isDefault: true
+    secureJsonData:
+      password: $DATABASE_PASS
+    jsonData:
+      database: $DATABASE_NAME
+      postgresVersion: 1500
+      sslmode: verify-full
+      sslRootCertFile: /etc/ssl/certs/aws-rds-global-bundle.pem
+      tlsConfigurationMethod: file-path
+    editable: false
