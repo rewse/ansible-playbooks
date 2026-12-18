@@ -18,6 +18,9 @@ from typing import Any
 
 WEB_PORTS = frozenset({80, 443})
 TCP_PROTOCOL_NUMBER = 6
+# Named protocols that never carry TCP. A name not listed here, other than TCP,
+# may be an alias that includes TCP, such as ALL.
+NON_TCP_PROTOCOL_NAMES = frozenset({"ICMP", "ICMPV6", "UDP"})
 
 
 def _port_items(
@@ -71,21 +74,42 @@ def _admitted_web_ports(
     return set(WEB_PORTS) - union if port_filter.get("matchOpposite") else union
 
 
+def _names_tcp(protocol: dict[str, Any]) -> bool | None:
+    """Returns whether the filter names TCP, or None when it cannot be read.
+
+    Only TCP and the protocols listed in NON_TCP_PROTOCOL_NAMES are read; any
+    other name, and a number that is not a whole number, is unreadable.
+    """
+    kind = protocol.get("type")
+    if kind == "NAMED_PROTOCOL":
+        name = (protocol.get("protocol") or {}).get("name")
+        if not isinstance(name, str):
+            return None
+        name = name.strip().upper()
+        if name == "TCP":
+            return True
+        return False if name in NON_TCP_PROTOCOL_NAMES else None
+    if kind == "PROTOCOL_NUMBER":
+        number = protocol.get("protocolNumber")
+        if isinstance(number, str) and re.fullmatch(r"\d+", number.strip(), re.ASCII):
+            number = int(number)
+        if not _is_port(number):
+            return None
+        return number == TCP_PROTOCOL_NUMBER
+    return None
+
+
 def _admits_tcp(policy: dict[str, Any]) -> bool:
     protocol = (policy.get("ipProtocolScope") or {}).get("protocolFilter")
     if not protocol:
         return True
-    kind = protocol.get("type")
     # A preset other than TCP_UDP may include TCP too, so every preset counts.
-    if kind == "PRESET":
+    if protocol.get("type") == "PRESET":
         return True
-    if kind == "NAMED_PROTOCOL":
-        matches = (protocol.get("protocol") or {}).get("name") == "TCP"
-    elif kind == "PROTOCOL_NUMBER":
-        matches = protocol.get("protocolNumber") == TCP_PROTOCOL_NUMBER
-    else:
+    names_tcp = _names_tcp(protocol)
+    if names_tcp is None:
         return True
-    return matches != bool(protocol.get("matchOpposite"))
+    return names_tcp != bool(protocol.get("matchOpposite"))
 
 
 def _admits_new_connections(policy: dict[str, Any]) -> bool:

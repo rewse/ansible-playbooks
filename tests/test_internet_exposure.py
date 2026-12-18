@@ -2009,6 +2009,63 @@ class UdmFirewallFilterTest(unittest.TestCase):
 
         self.assertEqual(self.names(web), ["new preset"])
 
+    def test_counts_only_known_other_protocols_as_not_tcp(self):
+        def named(value, opposite=False) -> dict:
+            return {
+                "type": "NAMED_PROTOCOL",
+                "protocol": {} if value is None else {"name": value},
+                "matchOpposite": opposite,
+            }
+
+        def number(value, opposite=False) -> dict:
+            return {
+                "type": "PROTOCOL_NUMBER",
+                "protocolNumber": value,
+                "matchOpposite": opposite,
+            }
+
+        admits = {
+            "lowercase tcp": named("tcp"),
+            "all": named("ALL"),
+            "unknown name": named("SCTP"),
+            "missing name": named(None),
+            "text name": named(6),
+            "all but udp": named("UDP", opposite=True),
+            "number 6": number(6),
+            "text 6": number("6"),
+            "padded text 6": number(" 6 "),
+            "text number": number("tcp"),
+            "missing number": number(None),
+            "boolean number": number(True),
+            "all but 17": number(17, opposite=True),
+        }
+        refuses = {
+            "udp": named("UDP"),
+            "lowercase udp": named("udp"),
+            "icmp": named("ICMP"),
+            "icmpv6": named("ICMPv6"),
+            "all but tcp": named("TCP", opposite=True),
+            "number 17": number(17),
+            "text 17": number("17"),
+            "all but 6": number(6, opposite=True),
+            "all but text 6": number("6", opposite=True),
+        }
+        for expected, cases in ((True, admits), (False, refuses)):
+            for name, protocol in cases.items():
+                with self.subTest(policy=name):
+                    policy = self.policy(
+                        name,
+                        [self.port(443)],
+                        ipProtocolScope={
+                            "ipVersion": "IPV6",
+                            "protocolFilter": protocol,
+                        },
+                    )
+                    web = self.module.udm_web_allows(
+                        [policy], self.LISTS, self.EXTERNAL
+                    )
+                    self.assertEqual(self.names(web), [name] if expected else [])
+
     def test_unparsed_port_items_cover_the_web_ports(self):
         unknown = {"type": "PORT_GROUP", "value": "web"}
         opposite = {
