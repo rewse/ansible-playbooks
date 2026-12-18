@@ -33,7 +33,9 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Restart teslamate
+  notify:
+    - Restart teslamate
+    - Restart teslamate-grafana
   when:
     # Check mode does not create the parent directory on a first run.
     - not ansible_check_mode or __teslamate_data_dir_status.stat.exists
@@ -60,6 +62,20 @@
     group: root
     mode: "0600"
   no_log: true
+  notify: Restart teslamate-grafana
+  when:
+    # Check mode does not create the parent directory, so a first run cannot
+    # stage this file. The local template contract test still renders it.
+    - not ansible_check_mode or __teslamate_data_dir_status.stat.exists
+
+- name: config | Deploy Grafana datasource file
+  ansible.builtin.template:
+    src: grafana-datasource.yml.j2
+    dest: "{{ teslamate_data_dir }}/grafana-datasource.yml"
+    owner: root
+    group: root
+    # Grafana reads the bind-mounted file as uid 472; it holds no secrets.
+    mode: "0644"
   notify: Restart teslamate-grafana
   when:
     # Check mode does not create the parent directory, so a first run cannot
