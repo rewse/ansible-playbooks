@@ -89,6 +89,11 @@
   tags:
     - ubuntu_tavily
 
+- name: Import ticktick tasks
+  ansible.builtin.import_tasks: ticktick.yml
+  tags:
+    - ubuntu_ticktick
+
 - name: Import agent_browser tasks
   ansible.builtin.import_tasks: agent_browser.yml
   tags:

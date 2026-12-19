@@ -140,6 +140,7 @@ darwin_npm_packages:
   - "@playwright/mcp@latest"
   - skills
   - "@tavily/cli"
+  - "@ticktick/ticktick-cli"
 
 darwin_uv_tools:
   - jupyterlab
