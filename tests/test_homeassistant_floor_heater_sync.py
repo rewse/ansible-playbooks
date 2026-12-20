@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Regression tests for the floor heater operation status sync automation."""
 
-import datetime
 import pathlib
-import types
 import unittest
 
-import jinja2
 import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -19,18 +16,19 @@ SOUTH_MEMBERS = [
     "switch.living_room_floor_heater_south_primary_operation_status",
     "switch.living_room_floor_heater_south_secondary_operation_status",
 ]
-TZ = datetime.timezone(datetime.timedelta(hours=9))
-
-
-def at(seconds):
-    """Return a fixed timestamp offset by seconds."""
-    base = datetime.datetime(2026, 11, 30, 0, 17, 0, tzinfo=TZ)
-    return base + datetime.timedelta(seconds=seconds)
+# Trigger id -> (switch the sync changes, state that switch must hold).
+SYNC_TARGETS = {
+    "living_room_off": (NORTH, "on"),
+    "living_room_on": (NORTH, "off"),
+    "study_off": (SOUTH, "on"),
+    "study_on": (SOUTH, "off"),
+}
 
 
 class FloorHeaterSyncTest(unittest.TestCase):
-    """A state trigger with "for" fires on a change that may predate a newer
-    change to the other switch, so the sync must follow only the newer one."""
+    """The heat source sometimes reverses a zone on its own about 30 seconds
+    after a command, so the sync must copy a change only onto a switch whose
+    state has held for 5 minutes."""
 
     def setUp(self):
         automations = yaml.safe_load(
@@ -39,43 +37,34 @@ class FloorHeaterSyncTest(unittest.TestCase):
         matches = [a for a in automations if a["id"] == AUTOMATION_ID]
         self.assertEqual(len(matches), 1)
         self.automation = matches[0]
-        self.environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
 
-    def passes(self, trigger_entity, last_changed):
-        """Render the automation conditions for one trigger and states."""
-        switches = {
-            entity.split(".", 1)[1]: types.SimpleNamespace(last_changed=changed)
-            for entity, changed in last_changed.items()
-        }
-        trigger = {
-            "entity_id": trigger_entity,
-            "to_state": types.SimpleNamespace(
-                last_changed=last_changed[trigger_entity]
-            ),
-        }
-        results = []
-        for condition in self.automation["conditions"]:
-            self.assertEqual(condition["condition"], "template")
-            rendered = self.environment.from_string(condition["value_template"]).render(
-                states=types.SimpleNamespace(switch=types.SimpleNamespace(**switches)),
-                trigger=trigger,
-            )
-            results.append(rendered.strip() == "True")
-        return all(results)
+    def branches(self):
+        """Map each trigger id to its choose branch's conditions."""
+        (choose,) = self.automation["actions"]
+        result = {}
+        for option in choose["choose"]:
+            (trigger,) = [
+                c for c in option["conditions"] if c["condition"] == "trigger"
+            ]
+            result[trigger["id"]] = option["conditions"]
+        return result
 
-    def test_stale_north_on_does_not_undo_newer_south_off(self):
-        # North turned on at 25 s, south turned off at 31 s; the north "on
-        # for 10 s" trigger fires at 35 s and must not turn south back on.
-        self.assertFalse(self.passes(NORTH, {NORTH: at(25), SOUTH: at(31)}))
+    def test_every_trigger_has_a_branch(self):
+        self.assertEqual(set(self.branches()), set(SYNC_TARGETS))
 
-    def test_newer_south_change_syncs_north(self):
-        self.assertTrue(self.passes(SOUTH, {NORTH: at(25), SOUTH: at(31)}))
+    def test_branch_requires_target_state_held_for_five_minutes(self):
+        for trigger_id, conditions in self.branches().items():
+            with self.subTest(trigger=trigger_id):
+                entity, state = SYNC_TARGETS[trigger_id]
+                (condition,) = [c for c in conditions if c["condition"] == "state"]
+                self.assertEqual(condition["entity_id"], entity)
+                self.assertEqual(condition["state"], state)
+                self.assertEqual(condition["for"], {"minutes": 5})
 
-    def test_stale_south_change_does_not_sync_north(self):
-        self.assertFalse(self.passes(SOUTH, {NORTH: at(31), SOUTH: at(25)}))
-
-    def test_newer_north_change_syncs_south(self):
-        self.assertTrue(self.passes(NORTH, {NORTH: at(31), SOUTH: at(25)}))
+    def test_no_other_conditions_bypass_the_hold(self):
+        # Holding the target for 5 minutes already makes the 10-second
+        # trigger the newer change; no top-level condition is needed.
+        self.assertFalse(self.automation.get("conditions"))
 
 
 class FloorHeaterSouthGroupTest(unittest.TestCase):

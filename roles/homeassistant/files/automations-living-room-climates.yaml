@@ -1239,7 +1239,8 @@
   alias: "Sync Floor Heater Operation Status"
   description: >-
     Keep the living room and study floor heater operation statuses synchronized
-    with the more recent change after it remains stable for 10 seconds.
+    with a change that remains stable for 10 seconds, when the other switch
+    has held its state for 5 minutes.
   triggers:
     - id: living_room_off
       trigger: state
@@ -1265,17 +1266,11 @@
       to: "on"
       for:
         seconds: 10
-  conditions:
-    # A trigger fires 10 seconds after its change, by which time the other
-    # switch may have changed more recently; follow only the newer change.
-    - condition: template
-      value_template: >-
-        {% if trigger.entity_id == 'switch.living_room_floor_heater_south' %}
-          {{ trigger.to_state.last_changed > states.switch.living_room_floor_heater_north_operation_status.last_changed }}
-        {% else %}
-          {{ trigger.to_state.last_changed > states.switch.living_room_floor_heater_south.last_changed }}
-        {% endif %}
   actions:
+    # The heat source sometimes reverses a zone on its own about 30 seconds
+    # after a command. Copy a change only onto a switch whose state has held
+    # for 5 minutes, so such a reversal stays on one floor; this also makes
+    # the trigger the newer change.
     - choose:
         - conditions:
             - condition: trigger
@@ -1283,6 +1278,8 @@
             - condition: state
               entity_id: switch.living_room_floor_heater_north_operation_status
               state: "on"
+              for:
+                minutes: 5
           sequence:
             - action: switch.turn_off
               target:
@@ -1293,6 +1290,8 @@
             - condition: state
               entity_id: switch.living_room_floor_heater_north_operation_status
               state: "off"
+              for:
+                minutes: 5
           sequence:
             - action: switch.turn_on
               target:
@@ -1303,6 +1302,8 @@
             - condition: state
               entity_id: switch.living_room_floor_heater_south
               state: "on"
+              for:
+                minutes: 5
           sequence:
             - action: switch.turn_off
               target:
@@ -1313,6 +1314,8 @@
             - condition: state
               entity_id: switch.living_room_floor_heater_south
               state: "off"
+              for:
+                minutes: 5
           sequence:
             - action: switch.turn_on
               target:
