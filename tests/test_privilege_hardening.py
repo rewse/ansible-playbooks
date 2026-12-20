@@ -272,9 +272,73 @@ class ZabbixAgentTest(unittest.TestCase):
 
     def test_every_platform_copies_the_key_restrictions(self):
         self.assertIn("deny-file-keys.conf", self.copied_sources("config.yml"))
+        self.assertIn("deny-network-keys.conf", self.copied_sources("config.yml"))
         for platform in ("ec2.yml", "raspberrypi.yml"):
             with self.subTest(platform=platform):
                 self.assertNotIn("deny-file-keys.conf", self.copied_sources(platform))
+
+    def network_key_rules(self) -> list[str]:
+        return [
+            line
+            for line in (ZABBIX_FILES / "deny-network-keys.conf")
+            .read_text()
+            .splitlines()
+            if re.match(r"(Allow|Deny)Key=", line)
+        ]
+
+    def test_agent_denies_keys_that_reach_network_services(self):
+        # These keys fetch pages from or probe any address the host can reach,
+        # including loopback-only services, for whoever poses as the server.
+        denied = [
+            rule.removeprefix("DenyKey=")
+            for rule in self.network_key_rules()
+            if rule.startswith("DenyKey=")
+        ]
+        self.assertEqual(
+            denied,
+            [
+                "net.tcp.listen[*]",
+                "net.tcp.port[*]",
+                "net.tcp.service.perf[*]",
+                "net.tcp.service[*]",
+                "net.tcp.socket.count[*]",
+                "net.udp.listen[*]",
+                "net.udp.service.perf[*]",
+                "net.udp.service[*]",
+                "net.udp.socket.count[*]",
+                "web.page.get[*]",
+                "web.page.perf[*]",
+                "web.page.regexp[*]",
+            ],
+        )
+
+    def test_agent_allows_only_the_network_items_in_use(self):
+        # The agent applies the first rule a key matches, so the exact keys of
+        # the agent items in use come before the denials.
+        rules = self.network_key_rules()
+        allowed = [
+            rule.removeprefix("AllowKey=")
+            for rule in rules
+            if rule.startswith("AllowKey=")
+        ]
+        self.assertEqual(
+            allowed,
+            [
+                "net.tcp.listen[2049]",
+                "net.tcp.service.perf[smtp]",
+                "net.tcp.service[http,127.0.0.1,8080]",
+                "web.page.get[127.0.0.1,/ready,10055]",
+            ],
+        )
+        first_deny = next(
+            index for index, rule in enumerate(rules) if rule.startswith("DenyKey=")
+        )
+        self.assertTrue(
+            all(rule.startswith("AllowKey=") for rule in rules[:first_deny])
+        )
+        self.assertFalse(
+            any(rule.startswith("AllowKey=") for rule in rules[first_deny:])
+        )
 
     def test_zabbix_account_joins_adm_only_where_the_agent_needs_it(self):
         # Other services also run as zabbix, and adm opens Apache, auth, and
