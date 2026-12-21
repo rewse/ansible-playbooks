@@ -1014,7 +1014,8 @@
       state: "on"
   actions:
     - action: switch.turn_off
-      entity_id: switch.dad_s_room_floor_heater_plug
+      target:
+        entity_id: switch.dad_s_room_floor_heater_plug
     - action: notify.tats_devices
       data:
         message: "Turned off Dad’s Room Floor Heater"
