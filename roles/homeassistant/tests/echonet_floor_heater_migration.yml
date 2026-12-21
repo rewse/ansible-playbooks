@@ -31,9 +31,9 @@
 
     - name: Select automations
       ansible.builtin.set_fact:
-        homeassistant_toggle_floor_heating_automations: >-
+        homeassistant_toggle_floor_heater_automations: >-
           {{ homeassistant_living_room_climate_automations
-             | selectattr('id', 'equalto', 'automation.living_room_toggle_floor_heating')
+             | selectattr('id', 'equalto', 'automation.living_room_toggle_floor_heater')
              | list }}
         homeassistant_toggle_living_room_ac_heat_automations: >-
           {{ homeassistant_living_room_climate_automations
@@ -43,13 +43,13 @@
     - name: Verify automations exist
       ansible.builtin.assert:
         that:
-          - homeassistant_toggle_floor_heating_automations | length == 1
+          - homeassistant_toggle_floor_heater_automations | length == 1
           - homeassistant_toggle_living_room_ac_heat_automations | length == 1
 
     - name: Store automations
       ansible.builtin.set_fact:
-        homeassistant_toggle_floor_heating: >-
-          {{ homeassistant_toggle_floor_heating_automations[0] }}
+        homeassistant_toggle_floor_heater: >-
+          {{ homeassistant_toggle_floor_heater_automations[0] }}
         homeassistant_toggle_living_room_ac_heat: >-
           {{ homeassistant_toggle_living_room_ac_heat_automations[0] }}
 
@@ -74,31 +74,31 @@
           - "'template: !include templates.yaml' in homeassistant_configuration_raw"
           - "'templates.yaml' in homeassistant_role_vars_raw"
 
-    - name: Verify floor heating automation
+    - name: Verify floor heater automation
       ansible.builtin.assert:
         that:
           - >-
-            homeassistant_toggle_floor_heating.actions[0].choose[0].conditions[1].entity_id
+            homeassistant_toggle_floor_heater.actions[0].choose[0].conditions[1].entity_id
             == floor_heater_operation_status_entities
-          - homeassistant_toggle_floor_heating.actions[0].choose[0].conditions[1].match == 'any'
-          - homeassistant_toggle_floor_heating.actions[0].choose[0].conditions[1].state == 'off'
+          - homeassistant_toggle_floor_heater.actions[0].choose[0].conditions[1].match == 'any'
+          - homeassistant_toggle_floor_heater.actions[0].choose[0].conditions[1].state == 'off'
           - >-
-            homeassistant_toggle_floor_heating.actions[0].choose[0].sequence[0].choose[1].sequence[0].action
+            homeassistant_toggle_floor_heater.actions[0].choose[0].sequence[0].choose[1].sequence[0].action
             == 'switch.turn_on'
           - >-
-            homeassistant_toggle_floor_heating.actions[0].choose[0].sequence[0].choose[1].sequence[0].target.entity_id
+            homeassistant_toggle_floor_heater.actions[0].choose[0].sequence[0].choose[1].sequence[0].target.entity_id
             == floor_heater_operation_status_entities
-          - homeassistant_toggle_floor_heating.actions[0].choose[1].conditions[0].entity_id == 'binary_sensor.living_room_temperature_high'
-          - homeassistant_toggle_floor_heating.actions[0].choose[1].conditions[0]['for'].hours == 1
+          - homeassistant_toggle_floor_heater.actions[0].choose[1].conditions[0].entity_id == 'binary_sensor.living_room_temperature_high'
+          - homeassistant_toggle_floor_heater.actions[0].choose[1].conditions[0]['for'].hours == 1
           - >-
-            homeassistant_toggle_floor_heating.actions[0].choose[1].conditions[1].entity_id
+            homeassistant_toggle_floor_heater.actions[0].choose[1].conditions[1].entity_id
             == floor_heater_operation_status_entities
-          - homeassistant_toggle_floor_heating.actions[0].choose[1].conditions[1].match == 'any'
-          - homeassistant_toggle_floor_heating.actions[0].choose[1].conditions[1].state == 'on'
-          - "'for' not in homeassistant_toggle_floor_heating.actions[0].choose[1].conditions[1]"
-          - homeassistant_toggle_floor_heating.actions[0].choose[1].sequence[0].action == 'switch.turn_off'
+          - homeassistant_toggle_floor_heater.actions[0].choose[1].conditions[1].match == 'any'
+          - homeassistant_toggle_floor_heater.actions[0].choose[1].conditions[1].state == 'on'
+          - "'for' not in homeassistant_toggle_floor_heater.actions[0].choose[1].conditions[1]"
+          - homeassistant_toggle_floor_heater.actions[0].choose[1].sequence[0].action == 'switch.turn_off'
           - >-
-            homeassistant_toggle_floor_heating.actions[0].choose[1].sequence[0].target.entity_id
+            homeassistant_toggle_floor_heater.actions[0].choose[1].sequence[0].target.entity_id
             == floor_heater_operation_status_entities
 
     - name: Verify AC heat automation

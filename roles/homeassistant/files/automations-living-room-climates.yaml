@@ -361,6 +361,7 @@
           - automation.living_room_change_ac_mode
           - automation.living_room_toggle_ac_cooldry
           - automation.living_room_toggle_ac_heat
+          - automation.living_room_toggle_floor_heater
   trace:
     stored_traces: 100
 - id: automation.living_room_select_climate_mode
@@ -1324,8 +1325,8 @@
   max: 4
   trace:
     stored_traces: 100
-- id: automation.living_room_toggle_floor_heating
-  alias: "Toggle Floor Heating"
+- id: automation.living_room_toggle_floor_heater
+  alias: "Toggle Floor Heater"
   triggers:
     - trigger: state
       entity_id:
@@ -1397,7 +1398,7 @@
                     - action: notify.all_devices
                       data:
                         message: >-
-                          Turned on Living Area Floor Heating.
+                          Turned on Living Room Floor Heater.
                           Current: {{ states('sensor.living_room_thermometer_temperature') }}°C
                         data:
                           push:
@@ -1430,7 +1431,7 @@
             - action: notify.all_devices
               data:
                 message: >-
-                  Turned off Living Area Floor Heating.
+                  Turned off Living Room Floor Heater.
                   Current: {{ states('sensor.living_room_thermometer_temperature') }}°C
                 data:
                   push:

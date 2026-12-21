@@ -1,12 +1,12 @@
 - platform: group
   unique_id: light.living_room_dimming_downlights
-  name: "Living Area Dimming Downlights"
+  name: "Living Room Dimming Downlights"
   entities:
     - light.living_room_dimming_downlights_south
     - light.living_room_dimming_downlights_north
 - platform: group
   unique_id: light.living_room_downlights
-  name: "Living Area Downlights"
+  name: "Living Room Downlights"
   entities:
     - light.living_room_downlights_south
     - light.living_room_downlights_north
