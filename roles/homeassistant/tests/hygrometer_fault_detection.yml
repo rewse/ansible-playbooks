@@ -55,7 +55,7 @@
           - automation.living_room_adjust_ac_temperature
           - automation.living_room_change_ac_from_heatcool
           - automation.living_room_change_ac_mode
-          - automation.living_room_toggle_floor_heating
+          - automation.living_room_toggle_floor_heater
           - automation.living_room_toggle_ac_cooldry
           - automation.living_room_toggle_ac_heat
         disagreement_entity_id: binary_sensor.living_room_humidity_disagreement

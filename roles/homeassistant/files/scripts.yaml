@@ -39,7 +39,7 @@ darken_living_room:
               - switch.living_room_floor_heater_north_operation_status
         - action: notify.tats_devices
           data:
-            message: "Turned off Living Area Floor Heating"
+            message: "Turned off Living Room Floor Heater"
             data:
               push:
                 interruption-level: time-sensitive
@@ -137,7 +137,8 @@ living_room_prepare_for_ac_manual_internal_clean:
           - automation.living_room_adjust_ac_temperature
           - automation.living_room_change_ac_mode
           - automation.living_room_toggle_ac_cooldry
-          - automation.living_room_toggle_floor_heating
+          - automation.living_room_toggle_ac_heat
+          - automation.living_room_toggle_floor_heater
           - automation.living_room_turn_on_ac_internal_clean
     - action: climate.turn_off
       target:

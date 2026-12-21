@@ -612,14 +612,14 @@ living_room_temperature_target_absent_winter:
   step: 0.5
   unit_of_measurement: "°C"
   icon: "mdi:thermometer-minus"
-living_room_floor_heating_turned_off_threshold:
-  name: "Floor Heating Turned off Threshold"
+living_room_floor_heater_turned_off_threshold:
+  name: "Floor Heater Turned off Threshold"
   min: 24
   max: 28
   unit_of_measurement: °C
   icon: mdi:thermometer-chevron-down
-living_room_floor_heating_turned_on_threshold:
-  name: "Floor Heating Turned on Threshold"
+living_room_floor_heater_turned_on_threshold:
+  name: "Floor Heater Turned on Threshold"
   min: 21
   max: 25
   unit_of_measurement: °C
