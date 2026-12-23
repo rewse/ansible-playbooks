@@ -974,6 +974,8 @@
                 - switch.living_room_floor_heater_north_operation_status
               match: any
               state: "on"
+              for:
+                hours: 1
             - condition: state
               entity_id: input_boolean.living_room_window_mode
               state: "off"
