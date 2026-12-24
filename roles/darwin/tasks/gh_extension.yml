@@ -1,0 +1,33 @@
+---
+# gh secure reports and enables the GitHub security features of a repository.
+# Its stable releases are a shell script, which gh installs as a git checkout,
+# so the extension is pinned to the aged tag's commit.
+- name: gh_extension | Resolve aged gh-secure tag
+  ansible.builtin.set_fact:
+    __darwin_gh_secure: "{{ lookup('aged_release', 'github-tag:GitHubSecurityLab/gh-secure', branch='main') }}"
+
+- name: gh_extension | List installed extensions
+  # gh has no Ansible module.
+  ansible.builtin.command: gh extension list
+  register: __darwin_gh_extension_list
+  changed_when: false
+  check_mode: false
+
+- name: gh_extension | Find installed gh-secure
+  # The line shows the first eight characters of the pinned commit.
+  ansible.builtin.set_fact:
+    __darwin_gh_secure_line: "{{ __darwin_gh_extension_list.stdout_lines | select('search', 'GitHubSecurityLab/gh-secure') | first | default('') }}"
+
+- name: gh_extension | Remove outdated gh-secure
+  # gh cannot move a pinned extension to another commit in place.
+  ansible.builtin.command: gh extension remove secure
+  changed_when: true
+  when:
+    - __darwin_gh_secure_line | length > 0
+    - __darwin_gh_secure.commit[:8] not in __darwin_gh_secure_line
+
+- name: gh_extension | Install gh-secure
+  # gh has no Ansible module.
+  ansible.builtin.command: gh extension install GitHubSecurityLab/gh-secure --pin {{ __darwin_gh_secure.commit }}
+  changed_when: true
+  when: __darwin_gh_secure.commit[:8] not in __darwin_gh_secure_line

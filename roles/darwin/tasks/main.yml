@@ -45,6 +45,12 @@
     - darwin_font
     - update
 
+- name: Import gh_extension tasks
+  ansible.builtin.import_tasks: gh_extension.yml
+  tags:
+    - darwin_gh_extension
+    - update
+
 - name: Import security tasks
   ansible.builtin.import_tasks: security.yml
   tags:
