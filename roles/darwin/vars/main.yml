@@ -162,6 +162,8 @@ darwin_mas_apps:
   - 497799835   # Xcode
   - 1380563956  # 辞書 by 物書堂
 
+darwin_gh_secure_dir: "{{ ansible_facts['env']['HOME'] }}/.local/share/gh/extensions/gh-secure"
+
 darwin_path_files:
   - homebrew
   - local

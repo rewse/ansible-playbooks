@@ -1,0 +1,63 @@
+---
+# gh secure reports and enables the GitHub security features of a repository.
+# gh extension install decides between a script and a binary extension from
+# the newest upstream release, not from the pinned one, so it cannot install
+# an aged script release once a newer release ships binaries. The script
+# release is checked out where gh keeps script extensions instead, with the
+# .pin-<commit> marker gh writes for a pinned one so gh extension upgrade
+# leaves it alone.
+- name: gh_extension | Resolve aged gh-secure tag
+  ansible.builtin.set_fact:
+    __darwin_gh_secure: "{{ lookup('aged_release', 'github-tag:GitHubSecurityLab/gh-secure', branch='main') }}"
+
+- name: gh_extension | Read gh-secure release assets
+  # gh has no Ansible module, and the API needs the gh token.
+  ansible.builtin.command: gh api repos/GitHubSecurityLab/gh-secure/releases/tags/{{ __darwin_gh_secure.version }} --jq '[.assets[].name]'
+  register: __darwin_gh_secure_assets
+  changed_when: false
+  check_mode: false
+
+- name: gh_extension | Check that the gh-secure release is a script
+  ansible.builtin.assert:
+    that:
+      - __darwin_gh_secure_assets.stdout | from_json | select('search', 'darwin') | list | length == 0
+    fail_msg: >-
+      gh-secure {{ __darwin_gh_secure.version }} ships macOS binaries; install
+      it as a binary extension instead of a git checkout. The installed
+      gh-secure stays as it is.
+    quiet: true
+  register: __darwin_gh_secure_script
+  # The failure is reported and counted as ignored in the recap, while the
+  # rest of the play goes on; the installed extension keeps working.
+  ignore_errors: true  # noqa: ignore-errors
+
+- name: gh_extension | Install gh-secure checkout
+  when: __darwin_gh_secure_script is succeeded
+  block:
+    - name: gh_extension | Check out gh-secure
+      ansible.builtin.git:
+        repo: https://github.com/GitHubSecurityLab/gh-secure.git
+        dest: "{{ darwin_gh_secure_dir }}"
+        version: "{{ __darwin_gh_secure.commit }}"
+
+    - name: gh_extension | Find gh-secure pin markers
+      ansible.builtin.find:
+        paths: "{{ darwin_gh_secure_dir }}"
+        patterns: .pin-*
+        hidden: true
+      register: __darwin_gh_secure_pins
+
+    - name: gh_extension | Create gh-secure pin marker
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ darwin_gh_secure_dir }}/.pin-{{ __darwin_gh_secure.commit }}"
+        mode: "0600"
+
+    - name: gh_extension | Remove stale gh-secure pin markers
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ __darwin_gh_secure_pins.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      when: item.path | basename != '.pin-' ~ __darwin_gh_secure.commit
