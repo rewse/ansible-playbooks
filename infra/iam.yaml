@@ -27,6 +27,37 @@ Resources:
   # hotel, and youth, and the Isengard Admin role on 7cf34ded5d65. Permissions
   # are granted per service at full-access granularity, except where noted.
   #
+  # agentcore-websearch is what coding agents search the web with, so it holds
+  # only InvokeWebSearch: BedrockAgentCoreFullAccess would also let an agent
+  # create and delete AgentCore resources.
+  AgentcoreWebsearchRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: agentcore-websearch
+      Description: Searches the web with the AgentCore Web Search API for the agentcore-websearch profile.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS:
+                - Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/Admin
+                - Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/tats
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: web-search
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeWebSearch
+                Effect: Allow
+                Action: bedrock-agentcore:InvokeWebSearch
+                # The AWS-managed tool's ARN names the Region but no account;
+                # IAM rejects the form with an empty Region.
+                Resource:
+                  Fn::Sub: arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:aws:tool/web-search.v1
+
   # alfa-ssm carries SSH to alfa through Session Manager where the site-to-site
   # VPN does not reach. It is limited to the AWS-StartSSHSession document so
   # ssh still authenticates the login; Session Manager rejects the default
@@ -236,6 +267,10 @@ Resources:
               Fn::Sub: arn:${AWS::Partition}:s3:::rewse-nas-bak/*
 
 Outputs:
+  AgentcoreWebsearchRoleArn:
+    Description: Role ARN for the agentcore-websearch AWS CLI profile.
+    Value:
+      Fn::GetAtt: [AgentcoreWebsearchRole, Arn]
   AlfaSsmRoleArn:
     Description: Role ARN for the alfa-ssm AWS CLI profile.
     Value:
