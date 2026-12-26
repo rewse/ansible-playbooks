@@ -77,9 +77,6 @@ class TimerCooldownTest(unittest.TestCase):
 
 
 class GitToolPinTest(unittest.TestCase):
-    TASKS = ROLES / "ubuntu" / "tasks" / "uv.yml"
-    REPO = "aws-samples/sample-agentcore-websearch-agent-skill"
-
     def test_no_git_source_is_unpinned(self):
         unpinned = re.compile(r"git\+https://[^\s'\"@]+(?=[\s'\"]|$)", re.MULTILINE)
         for path in tracked_files(ROLES):
@@ -88,60 +85,50 @@ class GitToolPinTest(unittest.TestCase):
             with self.subTest(path=path.relative_to(REPO_ROOT).as_posix()):
                 self.assertIsNone(unpinned.search(path.read_text()))
 
-    def test_darwin_git_tool_installs_an_aged_commit(self):
-        tasks = yaml.safe_load((ROLES / "darwin" / "tasks" / "uv.yml").read_text())
-        commands = [
-            task["ansible.builtin.command"]
-            for task in tasks
-            if "ansible.builtin.command" in task
-        ]
-        self.assertIn(
-            (
-                f"uv tool install git+https://github.com/{self.REPO}"
-                "@{{ __darwin_agentcore_websearch.commit }}"
-            ),
-            commands,
-        )
-        lookups = [
-            value
-            for task in tasks
-            for value in task.get("ansible.builtin.set_fact", {}).values()
-        ]
-        self.assertIn(
-            f"{{{{ lookup('aged_release', 'github-commit:{self.REPO}', branch='main') }}}}",
-            lookups,
-        )
+    def test_uv_tools_have_no_git_source(self):
+        for os_name in ("darwin", "ubuntu"):
+            tasks = yaml.safe_load((ROLES / os_name / "tasks" / "uv.yml").read_text())
+            commands = [
+                task["ansible.builtin.command"]
+                for task in tasks
+                if "ansible.builtin.command" in task
+            ]
+            # darwin loops over a Jinja string, which the vars check below covers.
+            items = [
+                item
+                for task in tasks
+                if isinstance(task.get("loop"), list)
+                for item in task["loop"]
+            ]
+            with self.subTest(os=os_name):
+                self.assertFalse([c for c in commands + items if "git+" in c])
         tools = yaml.safe_load((ROLES / "darwin" / "vars" / "main.yml").read_text())[
             "darwin_uv_tools"
         ]
         self.assertFalse([t for t in tools if "git+" in t])
 
-    def test_git_tool_installs_an_aged_commit(self):
-        tasks = yaml.safe_load(self.TASKS.read_text())
-        commands = [
-            task["ansible.builtin.command"]
-            for task in tasks
-            if "ansible.builtin.command" in task
-        ]
-        items = [item for task in tasks for item in task.get("loop", [])]
-        self.assertEqual(
-            [c for c in commands + items if "git+" in c],
-            [
-                (
-                    f"uv tool install git+https://github.com/{self.REPO}"
-                    "@{{ __ubuntu_agentcore_websearch.commit }}"
+
+class AgentcoreWebsearchRemovalTest(unittest.TestCase):
+    """The gateway CLI is uninstalled and not installed again."""
+
+    def test_uv_tasks_uninstall_it(self):
+        for os_name in ("darwin", "ubuntu"):
+            tasks = yaml.safe_load((ROLES / os_name / "tasks" / "uv.yml").read_text())
+            uninstall = [
+                task
+                for task in tasks
+                if task.get("ansible.builtin.command")
+                == "uv tool uninstall agentcore-websearch"
+            ]
+            with self.subTest(os=os_name):
+                self.assertEqual(len(uninstall), 1)
+                self.assertIs(tasks[-1], uninstall[0])
+                self.assertIn("is not installed", str(uninstall[0]["failed_when"]))
+                self.assertIn("environment", uninstall[0])
+                self.assertIn("changed_when", uninstall[0])
+                self.assertNotIn(
+                    "sample-agentcore-websearch-agent-skill", yaml.safe_dump(tasks)
                 )
-            ],
-        )
-        lookups = [
-            value
-            for task in tasks
-            for value in task.get("ansible.builtin.set_fact", {}).values()
-        ]
-        self.assertIn(
-            f"{{{{ lookup('aged_release', 'github-commit:{self.REPO}', branch='main') }}}}",
-            lookups,
-        )
 
 
 class DefaultBranchPinTest(unittest.TestCase):
