@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Contract tests for roles that pass container credentials in a compose .env file.
+
+Keeping the credentials out of compose.yaml lets its template task show a diff
+without printing them.
+"""
+
+import pathlib
+import unittest
+
+import jinja2
+import yaml
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+# Per role: the compose service, the role variables holding credentials (with
+# sentinel values), the .env lines they must produce, and the environment that
+# stays in compose.yaml (None when none does).
+ROLES = {
+    "couchdb": {
+        "service": "couchdb",
+        "secrets": {
+            "admin_user": "sentinel-user",
+            "couchdb_password": "sentinel-pass$1",
+        },
+        "env": {
+            "COUCHDB_USER": "sentinel-user",
+            "COUCHDB_PASSWORD": "sentinel-pass$1",
+        },
+        "environment": None,
+    },
+}
+
+
+def role_dir(role: str) -> pathlib.Path:
+    return REPO_ROOT / "roles" / role
+
+
+def render(role: str, name: str, spec: dict) -> str:
+    environment = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(role_dir(role) / "templates"),
+        undefined=jinja2.ChainableUndefined,
+    )
+    environment.filters["comment"] = lambda text: f"#\n# {text}\n#"
+    context = {
+        "ansible_managed": "Ansible managed",
+        f"__{role}_image": {"ref": "img:1@sha256:0"},
+    }
+    context.update(spec["secrets"])
+    return environment.get_template(name).render(**context)
+
+
+def container_tasks(role: str) -> list:
+    return yaml.safe_load((role_dir(role) / "tasks" / "container.yml").read_text())
+
+
+def task_named(role: str, name: str) -> dict:
+    return next(task for task in container_tasks(role) if task["name"] == name)
+
+
+def handler_named(role: str, name: str) -> dict:
+    handlers = yaml.safe_load((role_dir(role) / "handlers" / "main.yml").read_text())
+    return next(handler for handler in handlers if handler["name"] == name)
+
+
+class ComposeEnvFileTest(unittest.TestCase):
+    def test_compose_carries_no_secret(self):
+        for role, spec in ROLES.items():
+            with self.subTest(role=role):
+                text = render(role, "compose.yaml.j2", spec)
+                for value in spec["secrets"].values():
+                    self.assertNotIn(value, text)
+
+    def test_compose_reads_the_env_file_raw(self):
+        for role, spec in ROLES.items():
+            with self.subTest(role=role):
+                compose = yaml.safe_load(render(role, "compose.yaml.j2", spec))
+                service = compose["services"][spec["service"]]
+                # Raw, so a value with $ reaches the container unchanged rather
+                # than being interpolated by Compose.
+                self.assertEqual(
+                    service["env_file"], [{"path": ".env", "format": "raw"}]
+                )
+                self.assertEqual(service.get("environment"), spec["environment"])
+
+    def test_env_file_lists_the_secrets(self):
+        for role, spec in ROLES.items():
+            with self.subTest(role=role):
+                lines = [
+                    line
+                    for line in render(role, "env.j2", spec).splitlines()
+                    if line and not line.startswith("#")
+                ]
+                self.assertEqual(
+                    dict(line.split("=", 1) for line in lines), spec["env"]
+                )
+
+    def test_env_file_task_is_root_only_and_recreates(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                task = task_named(role, "container | Deploy environment file")
+                template = task["ansible.builtin.template"]
+                self.assertEqual(template["dest"], f"/etc/compose/{role}/.env")
+                self.assertEqual(
+                    (template["owner"], template["group"], template["mode"]),
+                    ("root", "root", "0600"),
+                )
+                self.assertIs(task["no_log"], True)
+                self.assertEqual(task["notify"], f"Recreate {role}")
+
+    def test_env_file_follows_the_compose_directory(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                names = [task["name"] for task in container_tasks(role)]
+                self.assertLess(
+                    names.index("container | Create compose directory"),
+                    names.index("container | Deploy environment file"),
+                )
+
+    def test_compose_task_shows_its_diff(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                task = task_named(role, "container | Deploy compose file")
+                self.assertNotIn("diff", task)
+                self.assertEqual(task["ansible.builtin.template"]["mode"], "0644")
+
+    def test_recreate_handler_rereads_the_env_file(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                handler = handler_named(role, f"Recreate {role}")
+                compose = handler["community.docker.docker_compose_v2"]
+                self.assertEqual(compose["project_src"], f"/etc/compose/{role}")
+                self.assertEqual(
+                    (compose["state"], compose["recreate"]), ("present", "always")
+                )
+                self.assertEqual(handler["when"], "not ansible_check_mode")
+
+
+if __name__ == "__main__":
+    unittest.main()
