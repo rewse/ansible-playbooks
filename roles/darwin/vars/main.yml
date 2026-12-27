@@ -73,6 +73,7 @@ darwin_casks:
   - calibre
   - calibrite-profiler
   - corretto
+  - cra
   - cyberduck
   - dotnet-sdk
   - easydict
