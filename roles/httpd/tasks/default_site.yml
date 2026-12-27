@@ -82,14 +82,14 @@
     line: "LogLevel notice"
   notify: Reload Apache
 
-- name: default_site | Enable .htaccess for /srv/www
+- name: default_site | Serve /srv/www without listings or .htaccess
   ansible.builtin.blockinfile:
     path: /etc/apache2/apache2.conf
     insertbefore: "<Directory /srv/>"
     block: |
       <Directory /srv/www>
-          Options Indexes FollowSymLinks
-          AllowOverride All
+          Options FollowSymLinks
+          AllowOverride None
           Require all granted
       </Directory>
   notify: Reload Apache
