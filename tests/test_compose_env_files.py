@@ -29,6 +29,22 @@ ROLES = {
         },
         "environment": None,
     },
+    "litellm": {
+        "service": "litellm",
+        "secrets": {
+            "litellm_aws_access_key_id": "sentinel-akid",
+            "litellm_aws_secret_access_key": "sentinel-secret$1",
+            "litellm_master_key": "sentinel-master",
+            "litellm_salt_key": "sentinel-salt",
+        },
+        "env": {
+            "AWS_ACCESS_KEY_ID": "sentinel-akid",
+            "AWS_SECRET_ACCESS_KEY": "sentinel-secret$1",
+            "LITELLM_MASTER_KEY": "sentinel-master",
+            "LITELLM_SALT_KEY": "sentinel-salt",
+        },
+        "environment": ["AWS_REGION_NAME=us-east-1"],
+    },
 }
 
 

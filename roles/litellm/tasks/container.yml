@@ -12,13 +12,23 @@
     state: directory
     mode: "0755"
 
+- name: container | Deploy environment file
+  ansible.builtin.template:
+    src: env.j2
+    dest: /etc/compose/litellm/.env
+    owner: root
+    group: root
+    # Carries the AWS keys and the LiteLLM master and salt keys. Docker reads
+    # it as root and hands the values to the container.
+    mode: "0600"
+  no_log: true
+  notify: Recreate litellm
+
 - name: container | Deploy compose file
   ansible.builtin.template:
     src: compose.yaml.j2
     dest: /etc/compose/litellm/compose.yaml
-    mode: "0640"
-  # Carries credentials in the environment, so no diff.
-  diff: false
+    mode: "0644"
   register: __litellm_compose
 
 - name: container | Report skipped start in check mode
