@@ -42,11 +42,23 @@
   no_log: true
   notify: Recreate couchdb
 
+- name: container | Check for inline credentials
+  # A compose.yaml that still passes the credentials in its environment would
+  # print them on the removed side of the diff. grep -q matches the name and
+  # prints nothing.
+  ansible.builtin.command:
+    cmd: grep -qsF COUCHDB_PASSWORD= /etc/compose/couchdb/compose.yaml
+  register: __couchdb_inline_credentials
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: container | Deploy compose file
   ansible.builtin.template:
     src: compose.yaml.j2
     dest: /etc/compose/couchdb/compose.yaml
     mode: "0644"
+  diff: "{{ __couchdb_inline_credentials.rc != 0 }}"
   register: __couchdb_compose
 
 - name: container | Report skipped start in check mode

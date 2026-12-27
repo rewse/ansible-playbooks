@@ -13,12 +13,14 @@ import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-# Per role: the compose service, the role variables holding credentials (with
-# sentinel values), the .env lines they must produce, and the environment that
-# stays in compose.yaml (None when none does).
+# Per role: the compose service, an env name whose presence in a deployed
+# compose.yaml means it still holds the credentials inline, the role variables
+# holding credentials (with sentinel values), the .env lines they must produce,
+# and the environment that stays in compose.yaml (None when none does).
 ROLES = {
     "couchdb": {
         "service": "couchdb",
+        "inline_marker": "COUCHDB_PASSWORD",
         "secrets": {
             "admin_user": "sentinel-user",
             "couchdb_password": "sentinel-pass$1",
@@ -31,6 +33,7 @@ ROLES = {
     },
     "litellm": {
         "service": "litellm",
+        "inline_marker": "AWS_SECRET_ACCESS_KEY",
         "secrets": {
             "litellm_aws_access_key_id": "sentinel-akid",
             "litellm_aws_secret_access_key": "sentinel-secret$1",
@@ -47,6 +50,7 @@ ROLES = {
     },
     "nvr": {
         "service": "frigate",
+        "inline_marker": "FRIGATE_RTSP_PASSWORD",
         "secrets": {
             "nvr_mqtt_password": "sentinel-mqtt$1",
             "nvr_mqtt_username": "sentinel-mqtt-user",
@@ -153,8 +157,32 @@ class ComposeEnvFileTest(unittest.TestCase):
         for role in ROLES:
             with self.subTest(role=role):
                 task = task_named(role, "container | Deploy compose file")
-                self.assertNotIn("diff", task)
+                # Shown unless the deployed file still holds the credentials
+                # inline, whose removal would print them on the "-" side.
+                self.assertEqual(
+                    task["diff"], f"{{{{ __{role}_inline_credentials.rc != 0 }}}}"
+                )
                 self.assertEqual(task["ansible.builtin.template"]["mode"], "0644")
+
+    def test_inline_credential_check_reads_names_only(self):
+        for role, spec in ROLES.items():
+            with self.subTest(role=role):
+                names = [task["name"] for task in container_tasks(role)]
+                self.assertLess(
+                    names.index("container | Check for inline credentials"),
+                    names.index("container | Deploy compose file"),
+                )
+                task = task_named(role, "container | Check for inline credentials")
+                key = spec["inline_marker"]
+                self.assertIn(key, spec["env"])
+                self.assertEqual(
+                    task["ansible.builtin.command"]["cmd"],
+                    f"grep -qsF {key}= /etc/compose/{role}/compose.yaml",
+                )
+                self.assertEqual(task["register"], f"__{role}_inline_credentials")
+                self.assertIs(task["changed_when"], False)
+                self.assertIs(task["failed_when"], False)
+                self.assertIs(task["check_mode"], False)
 
     def test_recreate_handler_rereads_the_env_file(self):
         for role in ROLES:
@@ -166,6 +194,35 @@ class ComposeEnvFileTest(unittest.TestCase):
                     (compose["state"], compose["recreate"]), ("present", "always")
                 )
                 self.assertEqual(handler["when"], "not ansible_check_mode")
+
+
+class CouchdbRecreateTest(unittest.TestCase):
+    def test_recreate_waits_before_the_http_handlers(self):
+        handlers = yaml.safe_load(
+            (role_dir("couchdb") / "handlers" / "main.yml").read_text()
+        )
+        names = [handler["name"] for handler in handlers]
+        self.assertEqual(
+            handler_named("couchdb", "Recreate couchdb")["notify"], "Wait for couchdb"
+        )
+        # Handlers run in the order they are defined, so the wait has to come
+        # after the recreate and before the init script that calls CouchDB.
+        self.assertLess(
+            names.index("Recreate couchdb"), names.index("Wait for couchdb")
+        )
+        self.assertLess(
+            names.index("Wait for couchdb"), names.index("Run couchdb init script")
+        )
+
+    def test_wait_polls_up_with_credentials(self):
+        handler = handler_named("couchdb", "Wait for couchdb")
+        uri = handler["ansible.builtin.uri"]
+        self.assertEqual(uri["url"], "{{ couchdb_url }}/_up")
+        self.assertIs(uri["force_basic_auth"], True)
+        self.assertGreater(handler["retries"], 0)
+        self.assertIn("until", handler)
+        self.assertIs(handler["no_log"], True)
+        self.assertEqual(handler["when"], "not ansible_check_mode")
 
 
 if __name__ == "__main__":

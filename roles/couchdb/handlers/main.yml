@@ -20,6 +20,23 @@
     recreate: always
   # The project directory may not exist yet in check mode.
   when: not ansible_check_mode
+  notify: Wait for couchdb
+
+- name: Wait for couchdb
+  # The compose file has no health check, so a recreated container can run
+  # before CouchDB answers. The init script and the config tasks call it over
+  # HTTP right after the handlers flush.
+  ansible.builtin.uri:
+    url: "{{ couchdb_url }}/_up"
+    url_username: "{{ admin_user }}"
+    url_password: "{{ couchdb_password }}"
+    force_basic_auth: true
+  register: __couchdb_up
+  until: __couchdb_up.status == 200
+  retries: 30
+  delay: 2
+  no_log: true
+  when: not ansible_check_mode
 
 - name: Run couchdb init script
   # The script only applies CouchDB settings over HTTP; there is no module for them.
