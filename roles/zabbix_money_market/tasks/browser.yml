@@ -53,3 +53,12 @@
     dest: /etc/apparmor.d/{{ zabbix_money_market_apparmor_profile }}
     mode: "0644"
   notify: Load the Chromium AppArmor profile
+
+- name: browser | Enable AppArmor profile loading at boot
+  # The handler loads the profile only into the running kernel. Without
+  # apparmor.service, a reboot leaves it unloaded, and Ubuntu's userns
+  # restriction then kills Chromium's sandbox with "Permission denied".
+  ansible.builtin.systemd:
+    name: apparmor
+    enabled: true
+    state: started
