@@ -47,13 +47,23 @@
     state: directory
     mode: "0755"
 
+- name: container | Deploy environment file
+  ansible.builtin.template:
+    src: env.j2
+    dest: /etc/compose/nvr/.env
+    owner: root
+    group: root
+    # Carries the camera RTSP and MQTT credentials. Docker reads it as root and
+    # hands the values to the container.
+    mode: "0600"
+  no_log: true
+  notify: Recreate nvr
+
 - name: container | Deploy compose file
   ansible.builtin.template:
     src: compose.yaml.j2
     dest: /etc/compose/nvr/compose.yaml
-    mode: "0640"
-  # Carries credentials in the environment, so no diff.
-  diff: false
+    mode: "0644"
   register: __nvr_compose
 
 - name: container | Report skipped start in check mode

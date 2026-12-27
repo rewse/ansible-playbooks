@@ -45,6 +45,22 @@ ROLES = {
         },
         "environment": ["AWS_REGION_NAME=us-east-1"],
     },
+    "nvr": {
+        "service": "frigate",
+        "secrets": {
+            "nvr_mqtt_password": "sentinel-mqtt$1",
+            "nvr_mqtt_username": "sentinel-mqtt-user",
+            "nvr_rtsp_password": "sentinel-rtsp",
+            "nvr_rtsp_username": "sentinel-rtsp-user",
+        },
+        "env": {
+            "FRIGATE_MQTT_PASSWORD": "sentinel-mqtt$1",
+            "FRIGATE_MQTT_USER": "sentinel-mqtt-user",
+            "FRIGATE_RTSP_PASSWORD": "sentinel-rtsp",
+            "FRIGATE_RTSP_USER": "sentinel-rtsp-user",
+        },
+        "environment": None,
+    },
 }
 
 

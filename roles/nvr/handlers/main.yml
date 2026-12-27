@@ -16,6 +16,16 @@
   # The project directory may not exist yet in check mode.
   when: not ansible_check_mode
 
+- name: Recreate nvr
+  community.docker.docker_compose_v2:
+    project_src: /etc/compose/nvr
+    state: present
+    # A restart keeps the environment the container was created with, so a
+    # changed .env takes effect only in a new container.
+    recreate: always
+  # The project directory may not exist yet in check mode.
+  when: not ansible_check_mode
+
 - name: Restart zabbix-agent
   ansible.builtin.systemd:
     name: zabbix-agent
