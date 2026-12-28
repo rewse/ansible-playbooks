@@ -1,4 +1,9 @@
 ---
+- name: container | Import config tasks
+  # The compose file names credentials.env and the legacy .env is removed
+  # below, so the container tag alone has to stage the credentials first.
+  ansible.builtin.import_tasks: config.yml
+
 - name: container | Resolve aged image
   ansible.builtin.set_fact:
     # Release tags only. The image is also published as latest and sha-<commit>,
@@ -37,12 +42,14 @@
   ansible.builtin.file:
     path: /etc/compose/mailboxd/.env
     state: absent
+  register: __mailboxd_legacy_env
 
 - name: container | Report skipped start in check mode
   ansible.builtin.debug:
-    msg: Start skipped because the compose file is not written in check mode
+    msg: Start skipped because check mode writes no compose file and removes no legacy .env
     verbosity: 0
-  when: ansible_check_mode and __mailboxd_compose is changed
+  # Compose would parse a legacy .env that check mode leaves in place.
+  when: ansible_check_mode and (__mailboxd_compose is changed or __mailboxd_legacy_env is changed)
 
 - name: container | Start container
   community.docker.docker_compose_v2:
@@ -53,4 +60,4 @@
     # configuration loaded and the server answers.
     wait: true
     wait_timeout: 120
-  when: not (ansible_check_mode and __mailboxd_compose is changed)
+  when: not (ansible_check_mode and (__mailboxd_compose is changed or __mailboxd_legacy_env is changed))

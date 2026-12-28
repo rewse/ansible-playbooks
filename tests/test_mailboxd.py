@@ -249,6 +249,29 @@ class MailboxdContainerTest(unittest.TestCase):
             names.index("container | Start container"),
         )
 
+    def test_container_component_stages_the_credentials(self):
+        # The compose file names credentials.env and the next task removes the
+        # old .env, so the container or update tag alone has to write it first.
+        tasks = yaml.safe_load((ROLE / "tasks" / "container.yml").read_text())
+        self.assertEqual(tasks[0].get("ansible.builtin.import_tasks"), "config.yml")
+
+    def test_check_mode_skips_the_start_while_the_legacy_file_remains(self):
+        # Check mode does not delete the old .env, which Compose would parse.
+        removal = task_named(
+            "container.yml", "container | Remove legacy environment file"
+        )
+        self.assertEqual(removal["register"], "__mailboxd_legacy_env")
+        condition = (
+            "ansible_check_mode and (__mailboxd_compose is changed"
+            " or __mailboxd_legacy_env is changed)"
+        )
+        report = task_named(
+            "container.yml", "container | Report skipped start in check mode"
+        )
+        self.assertEqual(report["when"], condition)
+        start = task_named("container.yml", "container | Start container")
+        self.assertEqual(start["when"], f"not ({condition})")
+
     def test_container_component_is_an_update(self):
         imports = main_imports()
         self.assertEqual(list(imports)[:2], ["config.yml", "container.yml"])
