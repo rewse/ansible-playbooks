@@ -213,7 +213,9 @@ class ContainerBuildTest(unittest.TestCase):
         self.assertEqual(restart["state"], "restarted")
         self.assertNotIn("recreate", restart)
         names = list(handlers)
-        self.assertLess(names.index("Update drivelens"), names.index("Restart drivelens"))
+        self.assertLess(
+            names.index("Update drivelens"), names.index("Restart drivelens")
+        )
 
     def test_handlers_wait_for_the_project(self):
         # The config tag alone may run before the compose project exists.

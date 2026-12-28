@@ -171,6 +171,7 @@ class MailboxdConfigTest(unittest.TestCase):
         self.assertLess(names.index("Update mailboxd"), names.index("Restart mailboxd"))
         self.assertNotIn("Recreate mailboxd", names)
 
+
 IMAGE = {"ref": "psyb0t/mailbox:v0.8.0@sha256:0"}
 
 
