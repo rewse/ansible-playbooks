@@ -190,14 +190,41 @@ class ContainerBuildTest(unittest.TestCase):
         ]
         self.assertEqual(imports, ["source.yml", "config.yml"])
 
-    def test_restart_handler_waits_for_the_project(self):
-        # The config tag alone may run before the compose project exists.
-        (handler,) = [
-            h
+    def test_env_file_updates_and_ca_bundle_restarts(self):
+        config = {t["name"]: t for t in tasks("config.yml")}
+        # compose up sees a changed env file but not a changed bind mount.
+        self.assertEqual(
+            config["config | Deploy environment file"]["notify"], "Update drivelens"
+        )
+        self.assertEqual(
+            config["config | Download Amazon RDS CA bundle"]["notify"],
+            "Restart drivelens",
+        )
+
+    def test_handlers_converge_once(self):
+        handlers = {
+            h["name"]: h
             for h in yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
-            if h["name"] == "Restart drivelens"
-        ]
-        self.assertIn("__drivelens_compose_file.stat.exists", str(handler["when"]))
+        }
+        update = handlers["Update drivelens"]["community.docker.docker_compose_v2"]
+        restart = handlers["Restart drivelens"]["community.docker.docker_compose_v2"]
+        self.assertEqual(update["state"], "present")
+        self.assertNotIn("recreate", update)
+        self.assertEqual(restart["state"], "restarted")
+        self.assertNotIn("recreate", restart)
+        names = list(handlers)
+        self.assertLess(names.index("Update drivelens"), names.index("Restart drivelens"))
+
+    def test_handlers_wait_for_the_project(self):
+        # The config tag alone may run before the compose project exists.
+        handlers = {
+            h["name"]: h
+            for h in yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
+        }
+        for name in ("Update drivelens", "Restart drivelens"):
+            self.assertIn(
+                "__drivelens_compose_file.stat.exists", str(handlers[name]["when"])
+            )
         (stat,) = [t for t in tasks("config.yml") if "ansible.builtin.stat" in t]
         self.assertEqual(
             stat["ansible.builtin.stat"]["path"], "/etc/compose/drivelens/compose.yaml"
