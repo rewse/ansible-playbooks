@@ -33,12 +33,14 @@
 - name: npm | Select packages with a newer release
   ansible.builtin.set_fact:
     # outdated reports latest as "git" or "linked" for non-registry installs, and
-    # within the cooldown latest can be older than what is installed, such as the
-    # npm bundled with a newer Node.js. Neither is an update.
+    # within the cooldown latest can be older than what is installed. Neither is
+    # an update. npm itself comes with Homebrew's node: a global copy takes over
+    # bin/npm, and the next node upgrade then fails to link.
     __darwin_npm_updates: >-
       {%- set out = [] -%}
       {%- for name, info in (__darwin_npm_outdated.stdout | default('{}', true) | from_json).items() -%}
-      {%- if info.latest is defined and info.current is defined
+      {%- if name != 'npm'
+            and info.latest is defined and info.current is defined
             and info.latest is match('^\\d') and info.current is match('^\\d')
             and info.latest is version(info.current, '>') -%}
       {%- set _ = out.append(name ~ '@' ~ info.latest) -%}
@@ -52,3 +54,21 @@
   environment: "{{ supply_chain_cooldown_environment }}"
   changed_when: true
   when: __darwin_npm_updates | length > 0
+
+- name: npm | Check legacy global npm
+  ansible.builtin.stat:
+    path: /opt/homebrew/lib/node_modules/npm
+  register: __darwin_npm_legacy
+
+- name: npm | Remove legacy global npm
+  ansible.builtin.file:
+    path: /opt/homebrew/lib/node_modules/npm
+    state: absent
+  when: __darwin_npm_legacy.stat.exists
+
+- name: npm | Relink node
+  # Homebrew has no module for brew link. Linking points bin/npm and bin/npx
+  # back at node's own npm once the global copy is gone.
+  ansible.builtin.command: brew link --overwrite node
+  changed_when: true
+  when: __darwin_npm_legacy.stat.exists
