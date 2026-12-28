@@ -21,6 +21,9 @@ HEALTHY = {
     "__darwin_npm_bin_npm": {
         "stat": {"exists": True, "lnk_target": "../Cellar/node/26.15.1_3/bin/npm"}
     },
+    "__darwin_npm_bin_npx": {
+        "stat": {"exists": True, "lnk_target": "../Cellar/node/26.15.1_3/bin/npx"}
+    },
     "__darwin_npm_keg_npm": {"stat": {"exists": True, "lnk_source": LIB_NPM}},
 }
 
@@ -79,6 +82,7 @@ class NpmTest(unittest.TestCase):
         paths = {
             "npm | Check node link": "/opt/homebrew/bin/node",
             "npm | Check npm link": "/opt/homebrew/bin/npm",
+            "npm | Check npx link": "/opt/homebrew/bin/npx",
             "npm | Check keg npm link": "/opt/homebrew/opt/node/bin/npm",
         }
         for name, path in paths.items():
@@ -99,6 +103,21 @@ class NpmTest(unittest.TestCase):
             "stat": {
                 "exists": True,
                 "lnk_target": "../lib/node_modules/npm/bin/npm-cli.js",
+            }
+        }
+        self.assertTrue(needs_repair(variables))
+
+    def test_missing_npx_link_needs_repair(self):
+        variables = dict(HEALTHY)
+        variables["__darwin_npm_bin_npx"] = {"stat": {"exists": False}}
+        self.assertTrue(needs_repair(variables))
+
+    def test_npx_link_taken_by_global_npm_needs_repair(self):
+        variables = dict(HEALTHY)
+        variables["__darwin_npm_bin_npx"] = {
+            "stat": {
+                "exists": True,
+                "lnk_target": "../lib/node_modules/npm/bin/npx-cli.js",
             }
         }
         self.assertTrue(needs_repair(variables))

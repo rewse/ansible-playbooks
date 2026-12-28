@@ -2,8 +2,8 @@
 # Homebrew's node links bin/node, bin/npm, and bin/npx into its keg, and its
 # post-install copies the bundled npm to lib/node_modules/npm and points the
 # keg's npm at that copy. A failed node upgrade can leave node unlinked or the
-# post-install unrun, and a global npm install takes over bin/npm. Any of these
-# breaks the npm tasks below, so node is repaired first.
+# post-install unrun, and a global npm install takes over bin/npm and bin/npx.
+# Any of these breaks the npm tasks below, so node is repaired first.
 - name: npm | Check node link
   ansible.builtin.stat:
     path: /opt/homebrew/bin/node
@@ -14,6 +14,11 @@
     path: /opt/homebrew/bin/npm
   register: __darwin_npm_bin_npm
 
+- name: npm | Check npx link
+  ansible.builtin.stat:
+    path: /opt/homebrew/bin/npx
+  register: __darwin_npm_bin_npx
+
 - name: npm | Check keg npm link
   ansible.builtin.stat:
     path: /opt/homebrew/opt/node/bin/npm
@@ -21,11 +26,12 @@
 
 - name: npm | Decide whether node needs repair
   ansible.builtin.set_fact:
-    # bin/npm is read as its raw target, since a global npm's own link resolves
-    # to the same file as Homebrew's.
+    # bin/npm and bin/npx are read as their raw targets, since a global npm's
+    # own links resolve to the same files as Homebrew's.
     __darwin_npm_repair: >-
       {{ not __darwin_npm_node.stat.exists
          or __darwin_npm_bin_npm.stat.lnk_target | default('') is not match('\.\./Cellar/node/')
+         or __darwin_npm_bin_npx.stat.lnk_target | default('') is not match('\.\./Cellar/node/')
          or __darwin_npm_keg_npm.stat.lnk_source | default('')
             != '/opt/homebrew/lib/node_modules/npm/bin/npm-cli.js' }}
 
