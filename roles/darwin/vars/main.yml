@@ -117,11 +117,9 @@ darwin_casks:
   - zed
   - zoom
 
-# Casks the upgrade component leaves at their installed version.
-# appcleaner: curl cannot verify the certificate of www.freemacsoft.net, so
-# the download fails. Remove it once the download succeeds.
-darwin_held_casks:
-  - appcleaner
+# Casks the upgrade component leaves at their installed version. Give each one
+# the reason it is held and when to remove it.
+darwin_held_casks: []
 
 # Install by hand on every Mac; these have no Homebrew cask or App Store entry:
 #   DaVinci Resolve            https://www.blackmagicdesign.com/jp/products/davinciresolve/
