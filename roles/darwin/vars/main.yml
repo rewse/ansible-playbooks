@@ -67,12 +67,12 @@ darwin_casks:
   - 1password-cli
   - adobe-creative-cloud
   - appcleaner
-  - arc
   - atok
   - betterdisplay
   - calibre
   - calibrite-profiler
   - corretto
+  - cra
   - cyberduck
   - dotnet-sdk
   - easydict
