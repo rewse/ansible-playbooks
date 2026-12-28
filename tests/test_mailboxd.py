@@ -61,6 +61,14 @@ def task_named(file: str, name: str) -> dict:
     return next(task for task in tasks if task["name"] == name)
 
 
+def handlers() -> list:
+    return yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
+
+
+def handler_named(name: str) -> dict:
+    return next(handler for handler in handlers() if handler["name"] == name)
+
+
 class MailboxdConfigTest(unittest.TestCase):
     def test_every_token_is_limited_to_its_own_mailbox(self):
         tokens = yaml.safe_load(render("config.yaml.j2"))["auth"]["tokens"]
@@ -124,32 +132,44 @@ class MailboxdConfigTest(unittest.TestCase):
         )
         self.assertEqual(config["auth"]["trusted_authserv_id"], "mx.example.com")
 
-    def test_env_file_is_root_only_and_recreates_the_container(self):
+    def test_env_file_is_root_only_and_updates_the_container(self):
         task = task_named("config.yml", "config | Deploy environment file")
-        self.assertEqual(task["ansible.builtin.template"]["mode"], "0600")
-        self.assertEqual(task["notify"], "Recreate mailboxd")
+        template = task["ansible.builtin.template"]
+        # Not .env, which Compose also parses for interpolation and whose
+        # parse errors print the offending value.
+        self.assertEqual(template["dest"], "/etc/compose/mailboxd/credentials.env")
+        self.assertEqual(template["mode"], "0600")
+        self.assertEqual(task["notify"], "Update mailboxd")
         self.assertTrue(task["no_log"])
 
-    def test_config_change_recreates_the_container(self):
+    def test_config_change_restarts_the_container(self):
+        # The configuration is bind-mounted, so Compose sees no change in it.
         task = task_named("config.yml", "config | Deploy configuration file")
-        self.assertEqual(task["notify"], "Recreate mailboxd")
+        self.assertEqual(task["notify"], "Restart mailboxd")
 
-    def test_recreate_handler_rereads_the_env_file(self):
-        handlers = yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
-        handler = next(h for h in handlers if h["name"] == "Recreate mailboxd")
-        compose = handler["community.docker.docker_compose_v2"]
+    def test_update_handler_converges_without_forcing(self):
+        # compose up recreates the container only when its env file or compose
+        # file changed, so it does nothing after the start task applied them.
+        compose = handler_named("Update mailboxd")["community.docker.docker_compose_v2"]
         self.assertEqual(compose["state"], "present")
-        self.assertEqual(compose["recreate"], "always")
-
-    def test_recreate_handler_waits_for_healthy(self):
-        # The start task checks health before handlers run, so only the
-        # handler can catch a configuration that the new container rejects.
-        handlers = yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
-        handler = next(h for h in handlers if h["name"] == "Recreate mailboxd")
-        compose = handler["community.docker.docker_compose_v2"]
+        self.assertNotIn("recreate", compose)
         self.assertIs(compose["wait"], True)
         self.assertEqual(compose["wait_timeout"], 120)
 
+    def test_restart_handler_recreates_and_waits(self):
+        # wait applies to compose up only, so the restart is a forced up.
+        compose = handler_named("Restart mailboxd")[
+            "community.docker.docker_compose_v2"
+        ]
+        self.assertEqual(compose["state"], "present")
+        self.assertEqual(compose["recreate"], "always")
+        self.assertIs(compose["wait"], True)
+        self.assertEqual(compose["wait_timeout"], 120)
+
+    def test_update_runs_before_restart(self):
+        names = [handler["name"] for handler in handlers()]
+        self.assertLess(names.index("Update mailboxd"), names.index("Restart mailboxd"))
+        self.assertNotIn("Recreate mailboxd", names)
 
 IMAGE = {"ref": "psyb0t/mailbox:v0.8.0@sha256:0"}
 
@@ -186,7 +206,9 @@ class MailboxdContainerTest(unittest.TestCase):
         service = compose()["services"]["mailboxd"]
         # Raw, so a password with $ or quotes reaches the container unchanged
         # rather than being interpolated by Compose.
-        self.assertEqual(service["env_file"], [{"path": ".env", "format": "raw"}])
+        self.assertEqual(
+            service["env_file"], [{"path": "credentials.env", "format": "raw"}]
+        )
         self.assertIn(
             "/etc/compose/mailboxd/config.yaml:/etc/mailboxd/config.yaml:ro",
             service["volumes"],
@@ -202,9 +224,29 @@ class MailboxdContainerTest(unittest.TestCase):
         self.assertIn("oci:psyb0t/mailbox", expression)
         self.assertIn(r"^v\d+\.\d+\.\d+$", expression)
 
-    def test_compose_change_recreates_the_container(self):
+    def test_compose_change_is_applied_by_the_start_task(self):
         task = task_named("container.yml", "container | Deploy compose file")
-        self.assertEqual(task["notify"], "Recreate mailboxd")
+        self.assertNotIn("notify", task)
+
+    def test_legacy_env_file_is_removed_before_the_start(self):
+        # Compose would still parse a leftover .env when the container starts.
+        names = [
+            task["name"]
+            for task in yaml.safe_load((ROLE / "tasks" / "container.yml").read_text())
+        ]
+        task = task_named("container.yml", "container | Remove legacy environment file")
+        self.assertEqual(
+            task["ansible.builtin.file"],
+            {"path": "/etc/compose/mailboxd/.env", "state": "absent"},
+        )
+        self.assertLess(
+            names.index("container | Deploy compose file"),
+            names.index("container | Remove legacy environment file"),
+        )
+        self.assertLess(
+            names.index("container | Remove legacy environment file"),
+            names.index("container | Start container"),
+        )
 
     def test_container_component_is_an_update(self):
         imports = main_imports()

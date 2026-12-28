@@ -4,15 +4,26 @@
     name: apache2
     state: reloaded
 
-- name: Recreate mailboxd
+- name: Update mailboxd
   community.docker.docker_compose_v2:
     project_src: /etc/compose/mailboxd
+    # compose up recreates the container when its env file changed, and does
+    # nothing when the start task already applied the change.
     state: present
-    # A restart keeps the environment the container was created with, so a
-    # changed .env takes effect only in a new container.
+    wait: true
+    wait_timeout: 120
+  # The project directory may not exist yet in check mode.
+  when: not ansible_check_mode
+
+- name: Restart mailboxd
+  community.docker.docker_compose_v2:
+    project_src: /etc/compose/mailboxd
+    # The configuration is bind-mounted, so Compose sees no change in it. A
+    # forced up rather than a restart, because wait applies to up only.
+    state: present
     recreate: always
     # The start task checks health before handlers run, so only this wait
-    # catches a configuration that the new container refuses to start with.
+    # catches a configuration that the server refuses to start with.
     wait: true
     wait_timeout: 120
   # The project directory may not exist yet in check mode.
