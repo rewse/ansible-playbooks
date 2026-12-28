@@ -33,16 +33,18 @@
     dest: /etc/compose/mailboxd/config.yaml
     # Holds addresses but no secret; the container user has to read it.
     mode: "0644"
-  notify: Recreate mailboxd
+  notify: Restart mailboxd
 
 - name: config | Deploy environment file
   ansible.builtin.template:
     src: env.j2
-    dest: /etc/compose/mailboxd/.env
+    # Not .env, which Compose also parses for interpolation and whose parse
+    # errors print the offending value.
+    dest: /etc/compose/mailboxd/credentials.env
     owner: root
     group: root
     # Carries the IMAP passwords and bearer tokens. Docker reads it as root and
     # hands the values to the container.
     mode: "0600"
   no_log: true
-  notify: Recreate mailboxd
+  notify: Update mailboxd

@@ -9,13 +9,24 @@
     name: fail2ban
     state: restarted
 
+- name: Update drivelens
+  community.docker.docker_compose_v2:
+    project_src: /etc/compose/drivelens
+    # compose up recreates the container when its env file changed, and does
+    # nothing when the start task already applied the change.
+    state: present
+    pull: never
+  # The project directory may not exist yet in check mode, or on a fresh host
+  # when only the config component runs.
+  when:
+    - not ansible_check_mode
+    - __drivelens_compose_file.stat.exists
+
 - name: Restart drivelens
   community.docker.docker_compose_v2:
     project_src: /etc/compose/drivelens
-    # A restart keeps the environment the container was created with, so
-    # recreate it to apply a changed env_file or CA bundle.
-    recreate: always
-    state: present
+    # The CA bundle is bind-mounted, so Compose sees no change in it.
+    state: restarted
   # The project directory may not exist yet in check mode, or on a fresh host
   # when only the config component runs.
   when:

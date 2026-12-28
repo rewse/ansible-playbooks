@@ -16,7 +16,8 @@ services:
     # Raw, because Compose otherwise interpolates $ in the values and a
     # password containing one would arrive changed.
     env_file:
-      - path: .env
+      # Not .env, which Compose also reads for interpolation.
+      - path: credentials.env
         format: raw
     volumes:
       - /etc/compose/mailboxd/config.yaml:/etc/mailboxd/config.yaml:ro
