@@ -1,14 +1,33 @@
 ---
+- name: Update teslamate
+  community.docker.docker_compose_v2:
+    project_src: /etc/compose/teslamate
+    services:
+      - teslamate
+    # compose up recreates the container when its env file changed, and does
+    # nothing when the start task already applied the change.
+    pull: never
+    state: present
+  when: not ansible_check_mode
+
+- name: Update teslamate-grafana
+  community.docker.docker_compose_v2:
+    project_src: /etc/compose/teslamate
+    services:
+      - teslamate-grafana
+    # compose up recreates the container when its env file changed, and does
+    # nothing when the start task already applied the change.
+    pull: never
+    state: present
+  when: not ansible_check_mode
+
 - name: Restart teslamate
   community.docker.docker_compose_v2:
     project_src: /etc/compose/teslamate
     services:
       - teslamate
-    # A restart keeps the environment the container was created with, so
-    # recreate it to apply a changed env_file.
-    pull: never
-    recreate: always
-    state: present
+    # The CA bundle is bind-mounted, so Compose sees no change in it.
+    state: restarted
   when: not ansible_check_mode
 
 - name: Restart teslamate-grafana
@@ -16,11 +35,9 @@
     project_src: /etc/compose/teslamate
     services:
       - teslamate-grafana
-    # A restart keeps the environment the container was created with, so
-    # recreate it to apply a changed env_file.
-    pull: never
-    recreate: always
-    state: present
+    # The CA bundle and the datasource file are bind-mounted, so Compose sees
+    # no change in them.
+    state: restarted
   when: not ansible_check_mode
 
 - name: Validate Apache configuration

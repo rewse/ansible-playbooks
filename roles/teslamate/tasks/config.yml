@@ -48,7 +48,7 @@
     group: root
     mode: "0600"
   no_log: true
-  notify: Restart teslamate
+  notify: Update teslamate
   when:
     # Check mode does not create the parent directory, so a first run cannot
     # stage this file. The local template contract test still renders it.
@@ -62,7 +62,7 @@
     group: root
     mode: "0600"
   no_log: true
-  notify: Restart teslamate-grafana
+  notify: Update teslamate-grafana
   when:
     # Check mode does not create the parent directory, so a first run cannot
     # stage this file. The local template contract test still renders it.

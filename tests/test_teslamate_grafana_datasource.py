@@ -124,6 +124,43 @@ class ConfigTasksTest(unittest.TestCase):
             ["Restart teslamate", "Restart teslamate-grafana"],
         )
 
+    def test_env_files_update_their_own_service(self):
+        self.assertEqual(
+            self.tasks["config | Deploy environment file"]["notify"],
+            "Update teslamate",
+        )
+        self.assertEqual(
+            self.tasks["config | Deploy Grafana environment file"]["notify"],
+            "Update teslamate-grafana",
+        )
+
+    def test_handlers_converge_once(self):
+        handlers = {
+            h["name"]: h
+            for h in yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())
+        }
+        names = list(handlers)
+        for service in ("teslamate", "teslamate-grafana"):
+            with self.subTest(service=service):
+                update = handlers[f"Update {service}"][
+                    "community.docker.docker_compose_v2"
+                ]
+                restart = handlers[f"Restart {service}"][
+                    "community.docker.docker_compose_v2"
+                ]
+                self.assertEqual(
+                    (update["state"], update["services"], update["pull"]),
+                    ("present", [service], "never"),
+                )
+                self.assertNotIn("recreate", update)
+                self.assertEqual(
+                    (restart["state"], restart["services"]), ("restarted", [service])
+                )
+                self.assertNotIn("recreate", restart)
+                self.assertLess(
+                    names.index(f"Update {service}"), names.index(f"Restart {service}")
+                )
+
     def test_datasource_file_is_deployed_readable_by_grafana(self):
         task = self.tasks["config | Deploy Grafana datasource file"]
         template = task["ansible.builtin.template"]
