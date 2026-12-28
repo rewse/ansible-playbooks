@@ -35,5 +35,23 @@ class DefaultPageTest(unittest.TestCase):
                 self.assertNotIn(module.get("path"), ("/srv/www/html", "/var/www/html"))
 
 
+class SrvWwwDirectoryTest(unittest.TestCase):
+    def block(self) -> str:
+        tasks = [
+            task
+            for task in default_site_tasks()
+            if "<Directory /srv/www>"
+            in (task.get("ansible.builtin.blockinfile") or {}).get("block", "")
+        ]
+        self.assertEqual(len(tasks), 1)
+        return tasks[0]["ansible.builtin.blockinfile"]["block"]
+
+    def test_lists_no_directories(self):
+        self.assertNotIn("Indexes", self.block())
+
+    def test_reads_no_htaccess(self):
+        self.assertIn("AllowOverride None", self.block())
+
+
 if __name__ == "__main__":
     unittest.main()
