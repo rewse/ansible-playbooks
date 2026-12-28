@@ -14,54 +14,38 @@ import yaml
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 # Per role: the compose service, an env name whose presence in a deployed
-# compose.yaml means it still holds the credentials inline, the role variables
-# holding credentials (with sentinel values), the .env lines they must produce,
-# and the environment that stays in compose.yaml (None when none does).
+# compose.yaml means it still holds the credentials inline, the mapping from
+# .env names to role variables, and the environment that stays in compose.yaml
+# (None when none does).
 ROLES = {
     "couchdb": {
         "service": "couchdb",
         "inline_marker": "COUCHDB_PASSWORD",
-        "secrets": {
-            "admin_user": "sentinel-user",
-            "couchdb_password": "sentinel-pass$1",
-        },
-        "env": {
-            "COUCHDB_USER": "sentinel-user",
-            "COUCHDB_PASSWORD": "sentinel-pass$1",
+        "env_vars": {
+            "COUCHDB_USER": "admin_user",
+            "COUCHDB_PASSWORD": "couchdb_password",
         },
         "environment": None,
     },
     "litellm": {
         "service": "litellm",
         "inline_marker": "AWS_SECRET_ACCESS_KEY",
-        "secrets": {
-            "litellm_aws_access_key_id": "sentinel-akid",
-            "litellm_aws_secret_access_key": "sentinel-secret$1",
-            "litellm_master_key": "sentinel-master",
-            "litellm_salt_key": "sentinel-salt",
-        },
-        "env": {
-            "AWS_ACCESS_KEY_ID": "sentinel-akid",
-            "AWS_SECRET_ACCESS_KEY": "sentinel-secret$1",
-            "LITELLM_MASTER_KEY": "sentinel-master",
-            "LITELLM_SALT_KEY": "sentinel-salt",
+        "env_vars": {
+            "AWS_ACCESS_KEY_ID": "litellm_aws_access_key_id",
+            "AWS_SECRET_ACCESS_KEY": "litellm_aws_secret_access_key",
+            "LITELLM_MASTER_KEY": "litellm_master_key",
+            "LITELLM_SALT_KEY": "litellm_salt_key",
         },
         "environment": ["AWS_REGION_NAME=us-east-1"],
     },
     "nvr": {
         "service": "frigate",
         "inline_marker": "FRIGATE_RTSP_PASSWORD",
-        "secrets": {
-            "nvr_mqtt_password": "sentinel-mqtt$1",
-            "nvr_mqtt_username": "sentinel-mqtt-user",
-            "nvr_rtsp_password": "sentinel-rtsp",
-            "nvr_rtsp_username": "sentinel-rtsp-user",
-        },
-        "env": {
-            "FRIGATE_MQTT_PASSWORD": "sentinel-mqtt$1",
-            "FRIGATE_MQTT_USER": "sentinel-mqtt-user",
-            "FRIGATE_RTSP_PASSWORD": "sentinel-rtsp",
-            "FRIGATE_RTSP_USER": "sentinel-rtsp-user",
+        "env_vars": {
+            "FRIGATE_MQTT_PASSWORD": "nvr_mqtt_password",
+            "FRIGATE_MQTT_USER": "nvr_mqtt_username",
+            "FRIGATE_RTSP_PASSWORD": "nvr_rtsp_password",
+            "FRIGATE_RTSP_USER": "nvr_rtsp_username",
         },
         "environment": None,
     },
@@ -72,7 +56,14 @@ def role_dir(role: str) -> pathlib.Path:
     return REPO_ROOT / "roles" / role
 
 
-def render(role: str, name: str, spec: dict) -> str:
+def fixture_values(env_vars: dict[str, str]) -> dict[str, str]:
+    # Distinct synthetic values detect swapped variables and exercise literal $.
+    return {
+        variable: f"test-value-{i}$1" for i, variable in enumerate(env_vars.values())
+    }
+
+
+def render(role: str, name: str, values: dict[str, str]) -> str:
     environment = jinja2.Environment(
         loader=jinja2.FileSystemLoader(role_dir(role) / "templates"),
         undefined=jinja2.ChainableUndefined,
@@ -82,7 +73,7 @@ def render(role: str, name: str, spec: dict) -> str:
         "ansible_managed": "Ansible managed",
         f"__{role}_image": {"ref": "img:1@sha256:0"},
     }
-    context.update(spec["secrets"])
+    context.update(values)
     return environment.get_template(name).render(**context)
 
 
@@ -103,14 +94,16 @@ class ComposeEnvFileTest(unittest.TestCase):
     def test_compose_carries_no_secret(self):
         for role, spec in ROLES.items():
             with self.subTest(role=role):
-                text = render(role, "compose.yaml.j2", spec)
-                for value in spec["secrets"].values():
+                values = fixture_values(spec["env_vars"])
+                text = render(role, "compose.yaml.j2", values)
+                for value in values.values():
                     self.assertNotIn(value, text)
 
     def test_compose_reads_the_env_file_raw(self):
         for role, spec in ROLES.items():
             with self.subTest(role=role):
-                compose = yaml.safe_load(render(role, "compose.yaml.j2", spec))
+                values = fixture_values(spec["env_vars"])
+                compose = yaml.safe_load(render(role, "compose.yaml.j2", values))
                 service = compose["services"][spec["service"]]
                 # Raw, so a value with $ reaches the container unchanged rather
                 # than being interpolated by Compose.
@@ -122,13 +115,16 @@ class ComposeEnvFileTest(unittest.TestCase):
     def test_env_file_lists_the_secrets(self):
         for role, spec in ROLES.items():
             with self.subTest(role=role):
+                env_vars = spec["env_vars"]
+                values = fixture_values(env_vars)
                 lines = [
                     line
-                    for line in render(role, "env.j2", spec).splitlines()
+                    for line in render(role, "env.j2", values).splitlines()
                     if line and not line.startswith("#")
                 ]
                 self.assertEqual(
-                    dict(line.split("=", 1) for line in lines), spec["env"]
+                    dict(line.split("=", 1) for line in lines),
+                    {name: values[variable] for name, variable in env_vars.items()},
                 )
 
     def test_env_file_task_is_root_only_and_recreates(self):
@@ -174,7 +170,7 @@ class ComposeEnvFileTest(unittest.TestCase):
                 )
                 task = task_named(role, "container | Check for inline credentials")
                 key = spec["inline_marker"]
-                self.assertIn(key, spec["env"])
+                self.assertIn(key, spec["env_vars"])
                 self.assertEqual(
                     task["ansible.builtin.command"]["cmd"],
                     f"grep -qsF {key}= /etc/compose/{role}/compose.yaml",
