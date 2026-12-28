@@ -1,4 +1,64 @@
 ---
+# Homebrew's node links bin/node, bin/npm, and bin/npx into its keg, and its
+# post-install copies the bundled npm to lib/node_modules/npm and points the
+# keg's npm at that copy. A failed node upgrade can leave node unlinked or the
+# post-install unrun, and a global npm install takes over bin/npm and bin/npx.
+# Any of these breaks the npm tasks below, so node is repaired first.
+- name: npm | Check node link
+  ansible.builtin.stat:
+    path: /opt/homebrew/bin/node
+  register: __darwin_npm_node
+
+- name: npm | Check npm link
+  ansible.builtin.stat:
+    path: /opt/homebrew/bin/npm
+  register: __darwin_npm_bin_npm
+
+- name: npm | Check npx link
+  ansible.builtin.stat:
+    path: /opt/homebrew/bin/npx
+  register: __darwin_npm_bin_npx
+
+- name: npm | Check keg npm link
+  ansible.builtin.stat:
+    path: /opt/homebrew/opt/node/bin/npm
+  register: __darwin_npm_keg_npm
+
+- name: npm | Decide whether node needs repair
+  ansible.builtin.set_fact:
+    # bin/npm and bin/npx are read as their raw targets, since a global npm's
+    # own links resolve to the same files as Homebrew's.
+    __darwin_npm_repair: >-
+      {{ not __darwin_npm_node.stat.exists
+         or __darwin_npm_bin_npm.stat.lnk_target | default('') is not match('\.\./Cellar/node/')
+         or __darwin_npm_bin_npx.stat.lnk_target | default('') is not match('\.\./Cellar/node/')
+         or __darwin_npm_keg_npm.stat.lnk_source | default('')
+            != '/opt/homebrew/lib/node_modules/npm/bin/npm-cli.js' }}
+
+- name: npm | Run node post-install
+  # Homebrew has no module for postinstall or link.
+  ansible.builtin.command: brew postinstall node
+  changed_when: true
+  when: __darwin_npm_repair
+
+- name: npm | Unlink node
+  # brew link skips a keg that is already linked.
+  ansible.builtin.command: brew unlink node
+  changed_when: true
+  when: __darwin_npm_repair
+
+- name: npm | Link node
+  # overwrite replaces a bin/npm or bin/npx that a global npm took over.
+  ansible.builtin.command: brew link --overwrite node
+  changed_when: true
+  when: __darwin_npm_repair
+
+- name: npm | Report npm tasks skipped in check mode
+  ansible.builtin.debug:
+    msg: node needs a repair that check mode does not run, so npm is not queried.
+    verbosity: 0
+  when: ansible_check_mode and __darwin_npm_repair
+
 - name: npm | Install global packages
   # npm has no module that honours the cooldown environment.
   ansible.builtin.command: npm install -g {{ item }}
@@ -23,6 +83,7 @@
   changed_when: false
   failed_when: __darwin_npm_outdated.rc > 1
   check_mode: false
+  when: not (ansible_check_mode and __darwin_npm_repair)
 
 - name: npm | Fail on an npm error
   # outdated also exits 1 on an error, printing an error object instead.
@@ -33,12 +94,14 @@
 - name: npm | Select packages with a newer release
   ansible.builtin.set_fact:
     # outdated reports latest as "git" or "linked" for non-registry installs, and
-    # within the cooldown latest can be older than what is installed, such as the
-    # npm bundled with a newer Node.js. Neither is an update.
+    # within the cooldown latest can be older than what is installed. Neither is
+    # an update. npm itself comes with Homebrew's node: a global copy takes over
+    # bin/npm, and the next node upgrade then fails to link.
     __darwin_npm_updates: >-
       {%- set out = [] -%}
       {%- for name, info in (__darwin_npm_outdated.stdout | default('{}', true) | from_json).items() -%}
-      {%- if info.latest is defined and info.current is defined
+      {%- if name != 'npm'
+            and info.latest is defined and info.current is defined
             and info.latest is match('^\\d') and info.current is match('^\\d')
             and info.latest is version(info.current, '>') -%}
       {%- set _ = out.append(name ~ '@' ~ info.latest) -%}

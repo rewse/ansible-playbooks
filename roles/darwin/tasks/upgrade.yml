@@ -31,8 +31,3 @@
       {{ (__darwin_brew_outdated.stdout | from_json).casks
          | map(attribute='name') | reject('in', darwin_held_casks) | list }}
   when: __darwin_brew_outdated_casks | length > 0
-
-- name: upgrade | Update npm
-  ansible.builtin.command: npm install -g npm@latest
-  environment: "{{ supply_chain_cooldown_environment }}"
-  changed_when: false
