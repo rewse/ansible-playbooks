@@ -33,21 +33,20 @@
 - name: container | Deploy environment file
   ansible.builtin.template:
     src: env.j2
-    dest: /etc/compose/couchdb/.env
+    dest: /etc/compose/couchdb/credentials.env
     owner: root
     group: root
     # Carries the admin credentials. Docker reads it as root and hands the
     # values to the container.
     mode: "0600"
   no_log: true
-  notify: Recreate couchdb
 
 - name: container | Check for inline credentials
   # A compose.yaml that still passes the credentials in its environment would
-  # print them on the removed side of the diff. grep -q matches the name and
-  # prints nothing.
+  # print them on the removed side of the diff. grep -q matches any of their
+  # names, in either list or mapping form, and prints nothing.
   ansible.builtin.command:
-    cmd: grep -qsF COUCHDB_PASSWORD= /etc/compose/couchdb/compose.yaml
+    cmd: grep -qsE 'COUCHDB_USER|COUCHDB_PASSWORD' /etc/compose/couchdb/compose.yaml
   register: __couchdb_inline_credentials
   changed_when: false
   failed_when: false
@@ -58,7 +57,9 @@
     src: compose.yaml.j2
     dest: /etc/compose/couchdb/compose.yaml
     mode: "0644"
-  diff: "{{ __couchdb_inline_credentials.rc != 0 }}"
+  # Shown under --diff only once grep found no credential name (rc 1). A read
+  # error (rc 2) keeps it hidden too.
+  diff: "{{ ansible_diff_mode and __couchdb_inline_credentials.rc == 1 }}"
   register: __couchdb_compose
 
 - name: container | Report skipped start in check mode
@@ -72,4 +73,5 @@
     project_src: /etc/compose/couchdb
     state: present
     pull: missing
+  notify: Wait for couchdb
   when: not (ansible_check_mode and __couchdb_compose is changed)

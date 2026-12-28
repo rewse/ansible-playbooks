@@ -11,21 +11,10 @@
   # The project directory may not exist yet in check mode.
   when: not ansible_check_mode
 
-- name: Recreate couchdb
-  community.docker.docker_compose_v2:
-    project_src: /etc/compose/couchdb
-    state: present
-    # A restart keeps the environment the container was created with, so a
-    # changed .env takes effect only in a new container.
-    recreate: always
-  # The project directory may not exist yet in check mode.
-  when: not ansible_check_mode
-  notify: Wait for couchdb
-
 - name: Wait for couchdb
-  # The compose file has no health check, so a recreated container can run
-  # before CouchDB answers. The init script and the config tasks call it over
-  # HTTP right after the handlers flush.
+  # The compose file has no health check, so a new container can run before
+  # CouchDB answers. The config component flushes handlers before its HTTP
+  # calls, and the init script below calls it too.
   ansible.builtin.uri:
     url: "{{ couchdb_url }}/_up"
     url_username: "{{ admin_user }}"

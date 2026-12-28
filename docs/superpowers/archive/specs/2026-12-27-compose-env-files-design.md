@@ -49,3 +49,12 @@ check mode では `.env` は書かれないが、compose ディレクトリは�
 
 - テストを 1 ファイルにまとめるかロールごとに分けるか。
 - `env.j2` の値に改行が入らないことの扱い（現状の値は 1 行）。
+
+## レビュー後の変更
+
+PR #132 のレビューを受けて、設計を次のように変えた。
+
+- ファイル名を `.env` から `credentials.env` に変えた。Compose はプロジェクトディレクトリの `.env` を変数展開用にも読み、`format: raw` より前に解析する。閉じていない引用符を含む値では `docker compose` が失敗し、エラーに値がそのまま出る。
+- `Recreate <role>` handler をやめた。env ファイルの中身が変わると、`Start containers` の `compose up` がコンテナを作り直すので、handler があると 2 回作り直すことになる。
+- CouchDB の起動待ちは、`Start containers` が changed のときに通知する `Wait for couchdb` handler で行う。config コンポーネントが HTTP を呼ぶ前に handler を flush するので、その前に `/_up` の応答を待てる。
+- 移行時のガードは、すべての認証情報の変数名を grep し、`--diff` 指定時で、かつどの名前も見つからなかった（rc 1）ときだけ diff を出す。読み取りエラー（rc 2）のときは出さない。

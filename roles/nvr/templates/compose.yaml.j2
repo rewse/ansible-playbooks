@@ -34,7 +34,8 @@ services:
     # Raw, because Compose otherwise interpolates $ in the values and a
     # password containing one would arrive changed.
     env_file:
-      - path: .env
+      # Not .env, which Compose also reads for interpolation.
+      - path: credentials.env
         format: raw
     # 1920x1088 needs 60 MB per camera by the documented formula
     # ((w * h * 1.5 * 20 + 270480) / 1048576), plus 40 MB for logs.

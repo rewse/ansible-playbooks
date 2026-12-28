@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for roles that pass container credentials in a compose .env file.
+"""Contract tests for roles that pass container credentials in a compose env file.
 
 Keeping the credentials out of compose.yaml lets its template task show a diff
 without printing them.
@@ -13,14 +13,12 @@ import yaml
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-# Per role: the compose service, an env name whose presence in a deployed
-# compose.yaml means it still holds the credentials inline, the mapping from
-# .env names to role variables, and the environment that stays in compose.yaml
-# (None when none does).
+# Per role: the compose service, the mapping from env file names to role
+# variables, and the environment that stays in compose.yaml (None when none
+# does).
 ROLES = {
     "couchdb": {
         "service": "couchdb",
-        "inline_marker": "COUCHDB_PASSWORD",
         "env_vars": {
             "COUCHDB_USER": "admin_user",
             "COUCHDB_PASSWORD": "couchdb_password",
@@ -29,7 +27,6 @@ ROLES = {
     },
     "litellm": {
         "service": "litellm",
-        "inline_marker": "AWS_SECRET_ACCESS_KEY",
         "env_vars": {
             "AWS_ACCESS_KEY_ID": "litellm_aws_access_key_id",
             "AWS_SECRET_ACCESS_KEY": "litellm_aws_secret_access_key",
@@ -40,7 +37,6 @@ ROLES = {
     },
     "nvr": {
         "service": "frigate",
-        "inline_marker": "FRIGATE_RTSP_PASSWORD",
         "env_vars": {
             "FRIGATE_MQTT_PASSWORD": "nvr_mqtt_password",
             "FRIGATE_MQTT_USER": "nvr_mqtt_username",
@@ -108,7 +104,8 @@ class ComposeEnvFileTest(unittest.TestCase):
                 # Raw, so a value with $ reaches the container unchanged rather
                 # than being interpolated by Compose.
                 self.assertEqual(
-                    service["env_file"], [{"path": ".env", "format": "raw"}]
+                    service["env_file"],
+                    [{"path": "credentials.env", "format": "raw"}],
                 )
                 self.assertEqual(service.get("environment"), spec["environment"])
 
@@ -127,18 +124,24 @@ class ComposeEnvFileTest(unittest.TestCase):
                     {name: values[variable] for name, variable in env_vars.items()},
                 )
 
-    def test_env_file_task_is_root_only_and_recreates(self):
+    def test_env_file_task_is_root_only(self):
         for role in ROLES:
             with self.subTest(role=role):
                 task = task_named(role, "container | Deploy environment file")
                 template = task["ansible.builtin.template"]
-                self.assertEqual(template["dest"], f"/etc/compose/{role}/.env")
+                # Not .env, which Compose also reads for interpolation and
+                # whose parse errors print the offending value.
+                self.assertEqual(
+                    template["dest"], f"/etc/compose/{role}/credentials.env"
+                )
                 self.assertEqual(
                     (template["owner"], template["group"], template["mode"]),
                     ("root", "root", "0600"),
                 )
                 self.assertIs(task["no_log"], True)
-                self.assertEqual(task["notify"], f"Recreate {role}")
+                # Start containers recreates the container when the env file
+                # changes, so a handler would recreate it a second time.
+                self.assertNotIn("notify", task)
 
     def test_env_file_follows_the_compose_directory(self):
         for role in ROLES:
@@ -153,14 +156,17 @@ class ComposeEnvFileTest(unittest.TestCase):
         for role in ROLES:
             with self.subTest(role=role):
                 task = task_named(role, "container | Deploy compose file")
-                # Shown unless the deployed file still holds the credentials
-                # inline, whose removal would print them on the "-" side.
+                # Only under --diff, and only once the deployed file is known
+                # to hold none of the credential names, because removing them
+                # would print the values on the "-" side.
                 self.assertEqual(
-                    task["diff"], f"{{{{ __{role}_inline_credentials.rc != 0 }}}}"
+                    task["diff"],
+                    "{{ ansible_diff_mode and "
+                    f"__{role}_inline_credentials.rc == 1 }}}}",
                 )
                 self.assertEqual(task["ansible.builtin.template"]["mode"], "0644")
 
-    def test_inline_credential_check_reads_names_only(self):
+    def test_inline_credential_check_looks_for_every_name(self):
         for role, spec in ROLES.items():
             with self.subTest(role=role):
                 names = [task["name"] for task in container_tasks(role)]
@@ -169,48 +175,44 @@ class ComposeEnvFileTest(unittest.TestCase):
                     names.index("container | Deploy compose file"),
                 )
                 task = task_named(role, "container | Check for inline credentials")
-                key = spec["inline_marker"]
-                self.assertIn(key, spec["env_vars"])
+                pattern = "|".join(spec["env_vars"])
                 self.assertEqual(
                     task["ansible.builtin.command"]["cmd"],
-                    f"grep -qsF {key}= /etc/compose/{role}/compose.yaml",
+                    f"grep -qsE '{pattern}' /etc/compose/{role}/compose.yaml",
                 )
                 self.assertEqual(task["register"], f"__{role}_inline_credentials")
                 self.assertIs(task["changed_when"], False)
                 self.assertIs(task["failed_when"], False)
                 self.assertIs(task["check_mode"], False)
 
-    def test_recreate_handler_rereads_the_env_file(self):
+    def test_no_handler_recreates_the_container(self):
         for role in ROLES:
             with self.subTest(role=role):
-                handler = handler_named(role, f"Recreate {role}")
-                compose = handler["community.docker.docker_compose_v2"]
-                self.assertEqual(compose["project_src"], f"/etc/compose/{role}")
-                self.assertEqual(
-                    (compose["state"], compose["recreate"]), ("present", "always")
+                handlers = yaml.safe_load(
+                    (role_dir(role) / "handlers" / "main.yml").read_text()
                 )
-                self.assertEqual(handler["when"], "not ansible_check_mode")
+                for handler in handlers:
+                    compose = handler.get("community.docker.docker_compose_v2", {})
+                    self.assertNotIn("recreate", compose, handler["name"])
 
 
-class CouchdbRecreateTest(unittest.TestCase):
-    def test_recreate_waits_before_the_http_handlers(self):
+class CouchdbReadyTest(unittest.TestCase):
+    def test_start_notifies_the_wait(self):
+        task = task_named("couchdb", "container | Start containers")
+        self.assertEqual(task["notify"], "Wait for couchdb")
+
+    def test_wait_runs_before_the_http_handlers(self):
         handlers = yaml.safe_load(
             (role_dir("couchdb") / "handlers" / "main.yml").read_text()
         )
         names = [handler["name"] for handler in handlers]
-        self.assertEqual(
-            handler_named("couchdb", "Recreate couchdb")["notify"], "Wait for couchdb"
-        )
-        # Handlers run in the order they are defined, so the wait has to come
-        # after the recreate and before the init script that calls CouchDB.
-        self.assertLess(
-            names.index("Recreate couchdb"), names.index("Wait for couchdb")
-        )
+        # Handlers run in the order they are defined, and config flushes them
+        # before its HTTP calls, so the wait has to precede the init script.
         self.assertLess(
             names.index("Wait for couchdb"), names.index("Run couchdb init script")
         )
 
-    def test_wait_polls_up_with_credentials(self):
+    def test_wait_polls_up(self):
         handler = handler_named("couchdb", "Wait for couchdb")
         uri = handler["ansible.builtin.uri"]
         self.assertEqual(uri["url"], "{{ couchdb_url }}/_up")

@@ -15,7 +15,8 @@ services:
     # Raw, because Compose otherwise interpolates $ in the values and a key
     # containing one would arrive changed.
     env_file:
-      - path: .env
+      # Not .env, which Compose also reads for interpolation.
+      - path: credentials.env
         format: raw
     restart: unless-stopped
     command: ["--config", "/app/config.yml", "--port", "4000"]

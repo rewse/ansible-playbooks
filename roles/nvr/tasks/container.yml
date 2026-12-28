@@ -50,21 +50,20 @@
 - name: container | Deploy environment file
   ansible.builtin.template:
     src: env.j2
-    dest: /etc/compose/nvr/.env
+    dest: /etc/compose/nvr/credentials.env
     owner: root
     group: root
     # Carries the camera RTSP and MQTT credentials. Docker reads it as root and
     # hands the values to the container.
     mode: "0600"
   no_log: true
-  notify: Recreate nvr
 
 - name: container | Check for inline credentials
   # A compose.yaml that still passes the credentials in its environment would
-  # print them on the removed side of the diff. grep -q matches the name and
-  # prints nothing.
+  # print them on the removed side of the diff. grep -q matches any of their
+  # names, in either list or mapping form, and prints nothing.
   ansible.builtin.command:
-    cmd: grep -qsF FRIGATE_RTSP_PASSWORD= /etc/compose/nvr/compose.yaml
+    cmd: grep -qsE 'FRIGATE_MQTT_PASSWORD|FRIGATE_MQTT_USER|FRIGATE_RTSP_PASSWORD|FRIGATE_RTSP_USER' /etc/compose/nvr/compose.yaml
   register: __nvr_inline_credentials
   changed_when: false
   failed_when: false
@@ -75,7 +74,9 @@
     src: compose.yaml.j2
     dest: /etc/compose/nvr/compose.yaml
     mode: "0644"
-  diff: "{{ __nvr_inline_credentials.rc != 0 }}"
+  # Shown under --diff only once grep found no credential name (rc 1). A read
+  # error (rc 2) keeps it hidden too.
+  diff: "{{ ansible_diff_mode and __nvr_inline_credentials.rc == 1 }}"
   register: __nvr_compose
 
 - name: container | Report skipped start in check mode
