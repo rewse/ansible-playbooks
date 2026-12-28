@@ -11,10 +11,12 @@ services:
     volumes:
       - /srv/litellm/config.yml:/app/config.yml:ro
     environment:
-      - AWS_ACCESS_KEY_ID={{ litellm_aws_access_key_id }}
-      - AWS_SECRET_ACCESS_KEY={{ litellm_aws_secret_access_key }}
       - AWS_REGION_NAME=us-east-1
-      - LITELLM_MASTER_KEY={{ litellm_master_key }}
-      - LITELLM_SALT_KEY={{ litellm_salt_key }}
+    # Raw, because Compose otherwise interpolates $ in the values and a key
+    # containing one would arrive changed.
+    env_file:
+      # Not .env, which Compose also reads for interpolation.
+      - path: credentials.env
+        format: raw
     restart: unless-stopped
     command: ["--config", "/app/config.yml", "--port", "4000"]

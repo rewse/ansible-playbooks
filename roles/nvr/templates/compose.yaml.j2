@@ -31,11 +31,12 @@ services:
         target: /tmp/cache
         tmpfs:
           size: {{ nvr_cache_size }}
-    environment:
-      - FRIGATE_RTSP_USER={{ nvr_rtsp_username }}
-      - FRIGATE_RTSP_PASSWORD={{ nvr_rtsp_password }}
-      - FRIGATE_MQTT_USER={{ nvr_mqtt_username }}
-      - FRIGATE_MQTT_PASSWORD={{ nvr_mqtt_password }}
+    # Raw, because Compose otherwise interpolates $ in the values and a
+    # password containing one would arrive changed.
+    env_file:
+      # Not .env, which Compose also reads for interpolation.
+      - path: credentials.env
+        format: raw
     # 1920x1088 needs 60 MB per camera by the documented formula
     # ((w * h * 1.5 * 20 + 270480) / 1048576), plus 40 MB for logs.
     shm_size: {{ nvr_shm_size }}

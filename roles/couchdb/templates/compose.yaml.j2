@@ -11,7 +11,10 @@ services:
     volumes:
       - /srv/couchdb/data:/opt/couchdb/data
       - /srv/couchdb/etc/local.d:/opt/couchdb/etc/local.d
-    environment:
-      - COUCHDB_USER={{ admin_user }}
-      - COUCHDB_PASSWORD={{ couchdb_password }}
+    # Raw, because Compose otherwise interpolates $ in the values and a
+    # password containing one would arrive changed.
+    env_file:
+      # Not .env, which Compose also reads for interpolation.
+      - path: credentials.env
+        format: raw
     restart: unless-stopped

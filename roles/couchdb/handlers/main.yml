@@ -11,6 +11,22 @@
   # The project directory may not exist yet in check mode.
   when: not ansible_check_mode
 
+- name: Wait for couchdb
+  # The compose file has no health check, so a new container can run before
+  # CouchDB answers. The config component flushes handlers before its HTTP
+  # calls, and the init script below calls it too.
+  ansible.builtin.uri:
+    url: "{{ couchdb_url }}/_up"
+    url_username: "{{ admin_user }}"
+    url_password: "{{ couchdb_password }}"
+    force_basic_auth: true
+  register: __couchdb_up
+  until: __couchdb_up.status == 200
+  retries: 30
+  delay: 2
+  no_log: true
+  when: not ansible_check_mode
+
 - name: Run couchdb init script
   # The script only applies CouchDB settings over HTTP; there is no module for them.
   ansible.builtin.command: "{{ couchdb_livesync_dir }}/utils/couchdb/couchdb-init.sh"
