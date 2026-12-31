@@ -12,6 +12,14 @@
   args:
     creates: /opt/mhz19/lib/python{{ ansible_facts['python']['version']['major'] }}.{{ ansible_facts['python']['version']['minor'] }}
 
+- name: publisher | Install build packages
+  # lgpio, which mh_z19 depends on, publishes wheels only up to CPython 3.12,
+  # so a newer system Python builds it from source with SWIG against liblgpio.
+  ansible.builtin.apt:
+    name:
+      - liblgpio-dev
+      - swig
+
 - name: publisher | Install mh_z19
   # uv has no Ansible module.
   ansible.builtin.command: uv pip install --upgrade mh_z19

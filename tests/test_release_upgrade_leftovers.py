@@ -13,7 +13,13 @@ PYTHON_MINOR = (
 )
 VENVS = (
     ("mhz19", "publisher.yml", "publisher", "uv venv --clear /opt/mhz19", "/opt/mhz19"),
-    ("sslcert", "certbot.yml", "certbot", "uv venv --clear /opt/certbot", "/opt/certbot"),
+    (
+        "sslcert",
+        "certbot.yml",
+        "certbot",
+        "uv venv --clear /opt/certbot",
+        "/opt/certbot",
+    ),
     (
         "zabbix_mcp",
         "app.yml",
@@ -44,11 +50,29 @@ class VenvTest(unittest.TestCase):
                 self.assertEqual(args["creates"], f"{path}/lib/python{PYTHON_MINOR}")
 
 
+class Mhz19BuildTest(unittest.TestCase):
+    def test_lgpio_can_build_from_source(self):
+        # lgpio publishes wheels only up to CPython 3.12, so a newer system
+        # Python builds it from its sdist, which needs SWIG and liblgpio.
+        tasks = yaml.safe_load(
+            (ROLES / "mhz19" / "tasks" / "publisher.yml").read_text()
+        )
+        names = [task["name"] for task in tasks]
+        build = task("mhz19", "publisher.yml", "publisher | Install build packages")
+        self.assertEqual(build["ansible.builtin.apt"]["name"], ["liblgpio-dev", "swig"])
+        self.assertLess(
+            names.index("publisher | Install build packages"),
+            names.index("publisher | Install mh_z19"),
+        )
+
+
 class GhosttyTest(unittest.TestCase):
     def test_link_skips_a_packaged_entry(self):
         tasks = yaml.safe_load((ROLES / "ubuntu" / "tasks" / "ghostty.yml").read_text())
         names = [task["name"] for task in tasks]
-        check = task("ubuntu", "ghostty.yml", "ghostty | Check the packaged terminfo name")
+        check = task(
+            "ubuntu", "ghostty.yml", "ghostty | Check the packaged terminfo name"
+        )
         self.assertEqual(
             check["ansible.builtin.stat"]["path"], "/usr/share/terminfo/g/ghostty"
         )
