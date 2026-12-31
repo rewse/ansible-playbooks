@@ -8,7 +8,7 @@
 
 **Tech Stack:** Ansible（ansible-core）、pytest（`uv run --with pytest --with ansible-core pytest tests`）、pre-commit。
 
-**Spec:** `docs/superpowers/specs/2026-12-31-ubuntu-2604-readiness-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-12-31-ubuntu-2604-readiness-design.md`
 
 ## Global Constraints
 
