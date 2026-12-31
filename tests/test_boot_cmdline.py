@@ -50,9 +50,11 @@ class BootCmdlineTest(unittest.TestCase):
         results = set()
         for role, file, component, register, edit in CASES:
             expr = named(role, file, edit)["loop"]
-            rendered = jinja2.Environment(undefined=jinja2.StrictUndefined).from_string(
-                expr
-            ).render(**{register: {"files": [{"path": path} for path in found]}})
+            rendered = (
+                jinja2.Environment(undefined=jinja2.StrictUndefined)
+                .from_string(expr)
+                .render(**{register: {"files": [{"path": path} for path in found]}})
+            )
             results.add(tuple(sorted(ast.literal_eval(rendered))))
         self.assertEqual(len(results), 1, "the roles disagree")
         return list(results.pop())

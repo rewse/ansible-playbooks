@@ -37,7 +37,11 @@ class NtpTest(unittest.TestCase):
         tasks = {task["name"]: task for task in yaml.safe_load(NTP.read_text())}
         self.assertEqual(
             list(tasks),
-            ["ntp | Install Chrony", "ntp | Configure NTP servers", "ntp | Start Chrony"],
+            [
+                "ntp | Install Chrony",
+                "ntp | Configure NTP servers",
+                "ntp | Start Chrony",
+            ],
         )
         install = tasks["ntp | Install Chrony"]
         self.assertEqual(install["ansible.builtin.apt"]["name"], "chrony")

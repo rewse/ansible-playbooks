@@ -18,8 +18,9 @@
 
 - name: mysql | Rewrite the repository list
   # No module reruns a package's configuration; dpkg-reconfigure writes
-  # mysql.list from the debconf answers.
-  ansible.builtin.command: dpkg-reconfigure -f noninteractive mysql-apt-config
+  # mysql.list from the debconf answers. A handler would run after the install
+  # below, which needs the rewritten list first.
+  ansible.builtin.command: dpkg-reconfigure -f noninteractive mysql-apt-config  # noqa: no-handler
   when: __database_client_mysql_codename is changed
   changed_when: true
 
