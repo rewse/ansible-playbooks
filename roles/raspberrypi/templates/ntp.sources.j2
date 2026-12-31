@@ -1,0 +1,4 @@
+{{ ansible_managed | comment }}
+{% for server in raspberrypi_ntp_servers %}
+server {{ server }} iburst
+{% endfor %}

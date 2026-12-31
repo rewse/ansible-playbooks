@@ -7,13 +7,30 @@
   when: ansible_facts['devices']['nvme0n1'] is defined
   notify: Reload udev rules
 
+- name: nvme | Find the kernel command lines
+  ansible.builtin.find:
+    paths: /boot/firmware
+    patterns: cmdline.txt
+    recurse: true
+    depth: 2
+  register: __raspberrypi_cmdlines
+  when: ansible_facts['devices']['nvme0n1'] is defined
+
 - name: nvme | Disable power saving on the kernel command line
+  # piboot-try boots current/ and tries new/. flash-kernel copies
+  # current/cmdline.txt into new/ only when it writes new assets, so untested
+  # assets in new/ need the same edit. Before the A/B layout, the root of the
+  # boot partition holds the only cmdline.txt.
   # The negative lookahead skips a line that already carries the parameters, and
   # backrefs makes a non-match a no-op, so the existing cmdline is never replaced.
   # backup is unusable here: its timestamped name holds a colon, which vfat rejects.
   ansible.builtin.lineinfile:
-    path: /boot/firmware/cmdline.txt
+    path: "{{ item }}"
     regexp: '^((?!.*nvme_core\.default_ps_max_latency_us).+)$'
     line: '\1 nvme_core.default_ps_max_latency_us=0 pcie_aspm=off pcie_port_pm=off'
     backrefs: true
+  loop: >-
+    {{ (__raspberrypi_cmdlines.files | map(attribute='path')
+    | select('in', ['/boot/firmware/current/cmdline.txt', '/boot/firmware/new/cmdline.txt'])
+    | list) or ['/boot/firmware/cmdline.txt'] }}
   when: ansible_facts['devices']['nvme0n1'] is defined

@@ -1,4 +1,17 @@
 ---
+- name: php | Copy PCRE JIT config
+  ansible.builtin.copy:
+    src: pcre-jit.ini
+    dest: /etc/php/{{ httpd_php_version }}/mods-available
+    mode: "0644"
+  notify: Restart Apache
+
+- name: php | Enable PCRE JIT module
+  # No module enables a PHP module; phpenmod is idempotent.
+  ansible.builtin.command: phpenmod -v {{ httpd_php_version }} -s ALL pcre-jit
+  changed_when: false
+  notify: Restart Apache
+
 - name: php | Copy timezone config
   ansible.builtin.copy:
     src: timezone.ini
