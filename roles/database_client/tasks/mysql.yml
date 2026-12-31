@@ -21,6 +21,10 @@
   # mysql.list from the debconf answers. A handler would run after the install
   # below, which needs the rewritten list first.
   ansible.builtin.command: dpkg-reconfigure -f noninteractive mysql-apt-config  # noqa: no-handler
+  # The package's config script checks this variable rather than the debconf
+  # frontend, and without it waits on its menu forever.
+  environment:
+    DEBIAN_FRONTEND: noninteractive
   when: __database_client_mysql_codename is changed
   changed_when: true
 

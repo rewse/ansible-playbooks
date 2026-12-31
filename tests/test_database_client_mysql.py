@@ -36,6 +36,9 @@ class MysqlRepositoryTest(unittest.TestCase):
             "dpkg-reconfigure -f noninteractive mysql-apt-config",
         )
         self.assertEqual(rewrite["when"], "__database_client_mysql_codename is changed")
+        # Without the variable the package's config script takes its menu path
+        # and never returns, even with -f noninteractive.
+        self.assertEqual(rewrite["environment"], {"DEBIAN_FRONTEND": "noninteractive"})
         self.assertIs(rewrite["changed_when"], True)
         self.assertEqual(
             tasks["mysql | Install client packages"]["ansible.builtin.apt"][
