@@ -5,6 +5,24 @@
     # repository's packages current.
     deb: https://repo.mysql.com/mysql-apt-config.deb
 
+- name: mysql | Set the repository codename
+  # mysql-apt-config keeps the codename it was first configured with and reuses
+  # it on every reconfigure, so a release upgrade leaves the repository on the
+  # old release.
+  ansible.builtin.debconf:
+    name: mysql-apt-config
+    question: mysql-apt-config/repo-codename
+    value: "{{ ansible_facts['distribution_release'] }}"
+    vtype: select
+  register: __database_client_mysql_codename
+
+- name: mysql | Rewrite the repository list
+  # No module reruns a package's configuration; dpkg-reconfigure writes
+  # mysql.list from the debconf answers.
+  ansible.builtin.command: dpkg-reconfigure -f noninteractive mysql-apt-config
+  when: __database_client_mysql_codename is changed
+  changed_when: true
+
 - name: mysql | Install client packages
   ansible.builtin.apt:
     name:
@@ -13,6 +31,7 @@
       - mysql-client
       - postgresql-client
       - rlwrap
+    update_cache: "{{ __database_client_mysql_codename is changed }}"
 
 - name: mysql | Install Connector/J
   ansible.builtin.apt:
