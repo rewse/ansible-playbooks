@@ -1,4 +1,8 @@
 ---
-# The PHP release Ubuntu ships, which follows the distribution version rather
-# than a pin.
-httpd_php_version: "8.3"
+# The PHP release each Ubuntu release ships, which follows the distribution
+# rather than a pin. A release missing here leaves httpd_php_version undefined,
+# so the play stops instead of configuring the wrong /etc/php directory.
+httpd_php_versions:
+  noble: "8.3"
+  resolute: "8.5"
+httpd_php_version: "{{ httpd_php_versions[ansible_facts['distribution_release']] }}"
