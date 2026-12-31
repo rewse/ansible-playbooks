@@ -56,16 +56,37 @@ class HttpdPhpModuleTest(unittest.TestCase):
         )
         self.assertEqual(task["notify"], "Restart Apache")
 
+    def test_stale_links_go_before_any_module_task(self):
+        # apache2_module runs apache2ctl -M first, which fails while a link
+        # still names a module whose library is gone.
+        names = list(tasks("httpd", "package.yml"))
+        cleanup = names.index("package | Disable PHP modules of other releases")
+        self.assertLess(cleanup, names.index("package | Enable the PHP module"))
+        self.assertLess(cleanup, names.index("package | Enable Apache modules"))
 
-class PibootTest(unittest.TestCase):
-    def test_piboot_try_is_installed(self):
-        # The release upgrader installs piboot-try only when ubuntu-server-raspi
-        # is present, and flash-kernel alone cannot write a Pi 5's boot assets.
-        names = tasks("raspberrypi", "package.yml")["package | Install packages"][
+    def test_mod_php_is_installed_explicitly(self):
+        # php-fpm also satisfies the php package's dependency on Ubuntu 26.04.
+        names = tasks("httpd", "package.yml")["package | Install packages"][
             "ansible.builtin.apt"
         ]["name"]
-        self.assertIn("piboot-try", names)
-        self.assertEqual(names, sorted(names))
+        self.assertIn("libapache2-mod-php{{ httpd_php_version }}", names)
+
+
+class PibootTest(unittest.TestCase):
+    def test_piboot_try_is_installed_where_it_exists(self):
+        # The release upgrader installs piboot-try only when ubuntu-server-raspi
+        # is present, and flash-kernel alone cannot write a Pi 5's boot assets.
+        # Ubuntu publishes piboot-try from 26.04 only.
+        all_tasks = tasks("raspberrypi", "package.yml")
+        self.assertNotIn(
+            "piboot-try",
+            all_tasks["package | Install packages"]["ansible.builtin.apt"]["name"],
+        )
+        task = all_tasks["package | Install the A/B boot tool"]
+        self.assertEqual(task["ansible.builtin.apt"], {"name": "piboot-try"})
+        self.assertEqual(
+            task["when"], "ansible_facts['distribution_major_version'] | int >= 26"
+        )
 
 
 if __name__ == "__main__":

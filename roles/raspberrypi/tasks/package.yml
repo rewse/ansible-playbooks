@@ -8,9 +8,16 @@
       - mosquitto-clients
       - nfs-common
       - pi-bluetooth
-      - piboot-try
       - snmp
       - snmp-mibs-downloader
+
+- name: package | Install the A/B boot tool
+  # The release upgrader installs piboot-try only along with
+  # ubuntu-server-raspi, and flash-kernel alone cannot write a Pi 5's boot
+  # assets. Ubuntu publishes piboot-try from 26.04.
+  ansible.builtin.apt:
+    name: piboot-try
+  when: ansible_facts['distribution_major_version'] | int >= 26
 
 - name: package | Install packages for NVMe
   # The tooling has to be present before it is needed: once the controller drops

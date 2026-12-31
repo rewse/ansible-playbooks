@@ -13,10 +13,24 @@
 
 - name: package | Install packages
   ansible.builtin.apt:
+    # php-fpm also satisfies the php package's dependency from Ubuntu 26.04, so
+    # the Apache module is named rather than left to it.
     name:
       - apache2
+      - libapache2-mod-php{{ httpd_php_version }}
       - php
       - php-mysql
+
+- name: package | Disable PHP modules of other releases
+  # A release upgrade removes the old libapache2-mod-php but leaves its
+  # mods-enabled links, and Apache then fails to load the missing module. This
+  # runs before the module tasks, because apache2_module checks the loaded
+  # modules with apache2ctl -M first, which fails on such a link.
+  ansible.builtin.file:
+    path: /etc/apache2/mods-enabled/php{{ item.0 }}.{{ item.1 }}
+    state: absent
+  loop: "{{ httpd_php_versions.values() | reject('equalto', httpd_php_version) | product(['conf', 'load']) | list }}"
+  notify: Restart Apache
 
 - name: package | Enable the PHP module
   community.general.apache2_module:
@@ -32,12 +46,3 @@
     - ssl
     - status
   notify: Reload Apache
-
-- name: package | Disable PHP modules of other releases
-  # A release upgrade removes the old libapache2-mod-php but leaves its
-  # mods-enabled links, and Apache then fails to load the missing module.
-  ansible.builtin.file:
-    path: /etc/apache2/mods-enabled/php{{ item.0 }}.{{ item.1 }}
-    state: absent
-  loop: "{{ httpd_php_versions.values() | reject('equalto', httpd_php_version) | product(['conf', 'load']) | list }}"
-  notify: Restart Apache
