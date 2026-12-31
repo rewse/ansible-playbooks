@@ -6,10 +6,11 @@
     mode: "0755"
 
 - name: publisher | Create virtual environment
-  # uv has no Ansible module.
-  ansible.builtin.command: uv venv /opt/mhz19
+  # uv has no Ansible module. The venv links the system Python, so it is
+  # rebuilt when a release upgrade moves that Python to a new minor version.
+  ansible.builtin.command: uv venv --clear /opt/mhz19
   args:
-    creates: /opt/mhz19/bin/activate
+    creates: /opt/mhz19/lib/python{{ ansible_facts['python']['version']['major'] }}.{{ ansible_facts['python']['version']['minor'] }}
 
 - name: publisher | Install mh_z19
   # uv has no Ansible module.
