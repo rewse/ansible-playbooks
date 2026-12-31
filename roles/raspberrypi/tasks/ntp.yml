@@ -1,8 +1,24 @@
 ---
+- name: ntp | Install Chrony
+  # Installing chrony removes systemd-timesyncd, which conflicts with it.
+  ansible.builtin.apt:
+    name: chrony
+  register: __raspberrypi_chrony
+
 - name: ntp | Configure NTP servers
-  ansible.builtin.lineinfile:
-    dest: /etc/systemd/timesyncd.conf
-    insertafter: "^#NTP="
-    regexp: "^NTP="
-    line: "NTP=ntp.nict.jp ntp.jst.mfeed.ad.jp"
-  notify: Restart systemd-timesyncd
+  # Chrony reads every *.sources file in sources.d, so Ubuntu's pool file stays
+  # untouched beside this one.
+  # A dry run on a host without chrony has neither sources.d nor the unit.
+  ansible.builtin.template:
+    src: ntp.sources.j2
+    dest: /etc/chrony/sources.d/ntp.sources
+    mode: "0644"
+  when: not (ansible_check_mode and __raspberrypi_chrony is changed)
+  notify: Restart chrony
+
+- name: ntp | Start Chrony
+  ansible.builtin.systemd:
+    name: chrony
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and __raspberrypi_chrony is changed)
