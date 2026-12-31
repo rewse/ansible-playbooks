@@ -31,6 +31,9 @@
 - name: remoteip | Enable remoteip module
   community.general.apache2_module:
     name: remoteip
+    # apache2ctl -M fails while a link names a removed PHP module, which a
+    # dry run right after a release upgrade does not clear.
+    ignore_configcheck: "{{ ansible_check_mode }}"
   notify: Restart Apache
 
 - name: remoteip | Copy remoteip config

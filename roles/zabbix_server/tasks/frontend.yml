@@ -1,4 +1,14 @@
 ---
+- name: frontend | Enable proxy_fcgi
+  # zabbix-apache-conf hands PHP to php-fpm through proxy_fcgi from Ubuntu
+  # 26.04; without the module Apache serves the frontend's scripts as text.
+  community.general.apache2_module:
+    name: proxy_fcgi
+    # apache2ctl -M fails while a link names a removed PHP module, which a
+    # dry run right after a release upgrade does not clear.
+    ignore_configcheck: "{{ ansible_check_mode }}"
+  notify: Restart Apache
+
 - name: frontend | Enable Apache config
   # No module enables an Apache conf; a2enconf reports whether it changed.
   ansible.builtin.command: a2enconf zabbix
