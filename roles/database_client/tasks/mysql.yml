@@ -4,6 +4,7 @@
     # The unversioned name always serves the newest release; apt then keeps the
     # repository's packages current.
     deb: https://repo.mysql.com/mysql-apt-config.deb
+  register: __database_client_mysql_release
 
 - name: mysql | Set the repository codename
   # mysql-apt-config keeps the codename it was first configured with and reuses
@@ -16,16 +17,33 @@
     vtype: select
   register: __database_client_mysql_codename
 
+- name: mysql | Read the repository list
+  # A dry run that would first add the repository package has no list yet.
+  ansible.builtin.slurp:
+    src: /etc/apt/sources.list.d/mysql.list
+  register: __database_client_mysql_list
+  when: not (ansible_check_mode and __database_client_mysql_release is changed)
+
+- name: mysql | Check the repository list
+  # The list is stale when it lacks an active line for this release, which also
+  # covers a release upgrade commenting it out and a rewrite that failed after
+  # the debconf answer was saved.
+  ansible.builtin.set_fact:
+    __database_client_mysql_list_stale: >-
+      {{ __database_client_mysql_codename is changed
+      or (__database_client_mysql_list.content | default('') | b64decode)
+      is not search('(?m)^deb .* ' ~ ansible_facts['distribution_release'] ~ ' mysql-apt-config$') }}
+
 - name: mysql | Rewrite the repository list
   # No module reruns a package's configuration; dpkg-reconfigure writes
   # mysql.list from the debconf answers. A handler would run after the install
   # below, which needs the rewritten list first.
-  ansible.builtin.command: dpkg-reconfigure -f noninteractive mysql-apt-config  # noqa: no-handler
+  ansible.builtin.command: dpkg-reconfigure -f noninteractive mysql-apt-config
   # The package's config script checks this variable rather than the debconf
   # frontend, and without it waits on its menu forever.
   environment:
     DEBIAN_FRONTEND: noninteractive
-  when: __database_client_mysql_codename is changed
+  when: __database_client_mysql_list_stale
   changed_when: true
 
 - name: mysql | Install client packages
@@ -36,9 +54,12 @@
       - mysql-client
       - postgresql-client
       - rlwrap
-    update_cache: "{{ __database_client_mysql_codename is changed }}"
+    update_cache: "{{ __database_client_mysql_release is changed or __database_client_mysql_list_stale }}"
 
 - name: mysql | Install Connector/J
   ansible.builtin.apt:
     name: mysql-connector-j
     state: present
+  # Connector/J comes only from Oracle's repository, which a dry run can
+  # neither add nor repair.
+  when: not (ansible_check_mode and (__database_client_mysql_release is changed or __database_client_mysql_list_stale))
