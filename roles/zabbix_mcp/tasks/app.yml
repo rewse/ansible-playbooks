@@ -12,10 +12,12 @@
   register: __zabbix_mcp_git
 
 - name: app | Create virtual environment
-  # uv has no Ansible module.
+  # uv has no Ansible module. The venv links the system Python, so it is
+  # rebuilt when a release upgrade moves that Python to a new minor version.
   ansible.builtin.command:
-    cmd: uv venv --python /usr/bin/python3 /opt/zabbix-mcp/venv
-    creates: /opt/zabbix-mcp/venv
+    cmd: uv venv --clear --python /usr/bin/python3 /opt/zabbix-mcp/venv
+    creates: /opt/zabbix-mcp/venv/lib/python{{ ansible_facts['python']['version']['major'] }}.{{ ansible_facts['python']['version']['minor'] }}
+  environment: "{{ supply_chain_cooldown_environment }}"
 
 - name: app | Read installed version
   # uv has no Ansible module.
