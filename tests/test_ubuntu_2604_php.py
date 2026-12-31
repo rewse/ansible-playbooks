@@ -64,6 +64,20 @@ class HttpdPhpModuleTest(unittest.TestCase):
         self.assertLess(cleanup, names.index("package | Enable the PHP module"))
         self.assertLess(cleanup, names.index("package | Enable Apache modules"))
 
+    def test_module_tasks_skip_a_dry_run_that_would_clear_links(self):
+        # Check mode leaves the stale links in place, so apache2ctl -M would
+        # still fail inside the module tasks.
+        all_tasks = tasks("httpd", "package.yml")
+        cleanup = all_tasks["package | Disable PHP modules of other releases"]
+        self.assertEqual(cleanup["register"], "__httpd_php_stale_links")
+        guard = "not (ansible_check_mode and __httpd_php_stale_links is changed)"
+        for name in (
+            "package | Enable the PHP module",
+            "package | Enable Apache modules",
+        ):
+            with self.subTest(task=name):
+                self.assertEqual(all_tasks[name]["when"], guard)
+
     def test_mod_php_is_installed_explicitly(self):
         # php-fpm also satisfies the php package's dependency on Ubuntu 26.04.
         names = tasks("httpd", "package.yml")["package | Install packages"][

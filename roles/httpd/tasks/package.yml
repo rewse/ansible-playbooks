@@ -30,11 +30,14 @@
     path: /etc/apache2/mods-enabled/php{{ item.0 }}.{{ item.1 }}
     state: absent
   loop: "{{ httpd_php_versions.values() | reject('equalto', httpd_php_version) | product(['conf', 'load']) | list }}"
+  register: __httpd_php_stale_links
   notify: Restart Apache
 
 - name: package | Enable the PHP module
   community.general.apache2_module:
     name: php{{ httpd_php_version }}
+  # A dry run leaves the stale links in place, and apache2ctl -M then fails.
+  when: not (ansible_check_mode and __httpd_php_stale_links is changed)
   notify: Restart Apache
 
 - name: package | Enable Apache modules
@@ -45,4 +48,6 @@
     - rewrite
     - ssl
     - status
+  # A dry run leaves the stale links in place, and apache2ctl -M then fails.
+  when: not (ansible_check_mode and __httpd_php_stale_links is changed)
   notify: Reload Apache
