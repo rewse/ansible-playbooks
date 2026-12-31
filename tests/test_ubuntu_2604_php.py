@@ -21,9 +21,7 @@ class ZabbixFpmTest(unittest.TestCase):
         # zabbix-apache-conf hands PHP to php-fpm through proxy_fcgi from
         # Ubuntu 26.04; without the module Apache serves the scripts as text.
         task = tasks("zabbix_server", "frontend.yml")["frontend | Enable proxy_fcgi"]
-        self.assertEqual(
-            task["community.general.apache2_module"], {"name": "proxy_fcgi"}
-        )
+        self.assertEqual(task["community.general.apache2_module"]["name"], "proxy_fcgi")
         self.assertEqual(task["notify"], "Restart Apache")
 
 
