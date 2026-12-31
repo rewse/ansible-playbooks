@@ -8,16 +8,32 @@
     line: enable_uart=1
     insertafter: '^\[all\]'
 
+- name: serial | Find the kernel command lines
+  ansible.builtin.find:
+    paths: /boot/firmware
+    patterns: cmdline.txt
+    recurse: true
+    depth: 2
+  register: __mhz19_cmdlines
+
 - name: serial | Remove the serial console from the kernel command line
+  # piboot-try boots current/ and tries new/. flash-kernel copies
+  # current/cmdline.txt into new/ only when it writes new assets, so untested
+  # assets in new/ need the same edit. Before the A/B layout, the root of the
+  # boot partition holds the only cmdline.txt.
   # The firmware rewrites serial0 to ttyAMA0, so either name holds the UART.
   # The space after the parameter is consumed so neighbours stay single-spaced.
   # backrefs makes a non-match a no-op, so a cmdline without the console is left alone.
   # backup is unusable here: its timestamped name holds a colon, which vfat rejects.
   ansible.builtin.lineinfile:
-    path: /boot/firmware/cmdline.txt
+    path: "{{ item }}"
     regexp: '^(.*?)console=(?:serial0|ttyAMA0),115200 ?(.*)$'
     line: '\1\2'
     backrefs: true
+  loop: >-
+    {{ (__mhz19_cmdlines.files | map(attribute='path')
+    | select('in', ['/boot/firmware/current/cmdline.txt', '/boot/firmware/new/cmdline.txt'])
+    | list) or ['/boot/firmware/cmdline.txt'] }}
   notify: Report a pending reboot for the UART
 
 - name: serial | Mask the serial getty
