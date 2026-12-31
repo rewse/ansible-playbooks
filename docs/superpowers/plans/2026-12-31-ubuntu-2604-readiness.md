@@ -120,7 +120,7 @@ def test_release_package_takes_new_sources(self):
         with self.subTest(role=role):
             tasks = yaml.safe_load((REPO / "roles" / role / "tasks" / "package.yml").read_text())
             task = next(t for t in tasks if t["name"] == "package | Install zabbix-release package")
-            self.assertEqual(task["ansible.builtin.apt"]["dpkg_options"], "force-confnew,force-confdef")
+            self.assertEqual(task["ansible.builtin.apt"]["dpkg_options"], "force-confnew")
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -130,7 +130,7 @@ Expected: FAIL with `KeyError: 'dpkg_options'`
 
 - [ ] **Step 3: Implement**
 
-3 ロールの `package | Install zabbix-release package` の `ansible.builtin.apt` に `dpkg_options: force-confnew,force-confdef` を足す。コメントは「source ファイルはこのパッケージの conffile で、リリースアップグレードが無効化した内容を既定の confold では残してしまう」趣旨。
+3 ロールの `package | Install zabbix-release package` の `ansible.builtin.apt` に `dpkg_options: force-confnew` を足す。コメントは「source ファイルはこのパッケージの conffile で、リリースアップグレードが無効化した内容を既定の confold では残してしまう」趣旨。
 
 - [ ] **Step 4: Run test to verify it passes**
 

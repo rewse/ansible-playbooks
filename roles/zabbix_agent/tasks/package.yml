@@ -4,7 +4,7 @@
     deb: https://repo.zabbix.com/zabbix/{{ zabbix_agent_version }}/release/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_{{ zabbix_agent_version }}+ubuntu{{ ansible_facts['distribution_version'] }}_all.deb
     # The source files are this package's conffiles, and a release upgrade
     # leaves them disabled; the default confold would keep that state.
-    dpkg_options: force-confnew,force-confdef
+    dpkg_options: force-confnew
 
 - name: package | Install packages
   ansible.builtin.apt:

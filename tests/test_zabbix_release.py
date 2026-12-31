@@ -22,7 +22,7 @@ class ZabbixReleaseTest(unittest.TestCase):
                 )
                 self.assertEqual(
                     task["ansible.builtin.apt"]["dpkg_options"],
-                    "force-confnew,force-confdef",
+                    "force-confnew",
                 )
 
 

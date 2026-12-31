@@ -53,7 +53,7 @@ Ubuntu ホストを 24.04 LTS から 26.04 LTS へ `do-release-upgrade` で上�
 
 ### zabbix_agent、zabbix_server、zabbix_bridge_adapter
 
-- `package | Install zabbix-release package` に `dpkg_options: force-confnew,force-confdef` を付ける。
+- `package | Install zabbix-release package` に `dpkg_options: force-confnew` を付ける。
 
 ### database_client
 

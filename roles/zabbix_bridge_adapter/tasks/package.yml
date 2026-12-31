@@ -4,7 +4,7 @@
     deb: https://repo.zabbix.com/zabbix/{{ zabbix_bridge_adapter_version }}/release/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_{{ zabbix_bridge_adapter_version }}+ubuntu{{ ansible_facts['distribution_version'] }}_all.deb
     # The source files are this package's conffiles, and a release upgrade
     # leaves them disabled; the default confold would keep that state.
-    dpkg_options: force-confnew,force-confdef
+    dpkg_options: force-confnew
   retries: 3
   delay: 5
   register: __zabbix_bridge_adapter_release
