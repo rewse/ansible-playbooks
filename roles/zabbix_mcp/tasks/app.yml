@@ -17,6 +17,7 @@
   ansible.builtin.command:
     cmd: uv venv --clear --python /usr/bin/python3 /opt/zabbix-mcp/venv
     creates: /opt/zabbix-mcp/venv/lib/python{{ ansible_facts['python']['version']['major'] }}.{{ ansible_facts['python']['version']['minor'] }}
+  environment: "{{ supply_chain_cooldown_environment }}"
 
 - name: app | Read installed version
   # uv has no Ansible module.

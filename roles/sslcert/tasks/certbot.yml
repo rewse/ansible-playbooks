@@ -1,9 +1,13 @@
 ---
 - name: certbot | Install prerequisite packages
+  # python-augeas, which certbot-apache needs, ships only an sdist and builds
+  # against the Augeas headers.
   ansible.builtin.apt:
     name:
-      - libaugeas0
+      - build-essential
+      - libaugeas-dev
       - python3
+      - python3-dev
 
 - name: certbot | Create installation directory
   ansible.builtin.file:
@@ -14,9 +18,10 @@
 - name: certbot | Create virtual environment
   # uv has no Ansible module. The venv links the system Python, so it is
   # rebuilt when a release upgrade moves that Python to a new minor version.
-  ansible.builtin.command: uv venv --clear /opt/certbot
+  ansible.builtin.command: uv venv --clear --python /usr/bin/python3 /opt/certbot
   args:
     creates: /opt/certbot/lib/python{{ ansible_facts['python']['version']['major'] }}.{{ ansible_facts['python']['version']['minor'] }}
+  environment: "{{ supply_chain_cooldown_environment }}"
 
 - name: certbot | Install packages
   # uv has no Ansible module.
