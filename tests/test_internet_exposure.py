@@ -1113,6 +1113,32 @@ class ZabbixPathInfoTest(unittest.TestCase):
     @unittest.skipUnless(
         shutil.which("httpd") or shutil.which("apache2"), "no Apache to test with"
     )
+    def test_apache_refuses_path_info_without_accept_path_info(self):
+        # Zabbix's frontend runs under php-fpm from Ubuntu 26.04, and
+        # proxy_fcgi ignores AcceptPathInfo, so the refusal has to hold with
+        # that directive gone.
+        def without_accept_path_info(name: str) -> str:
+            return "\n".join(
+                line
+                for line in self.rendered(name).splitlines()
+                if line.strip() != "AcceptPathInfo Off"
+            )
+
+        with zabbix_apache(self, without_accept_path_info) as port:
+            for host in ("rewse.jp", self.HOSTNAME):
+                for method, target in self.SERVED:
+                    with self.subTest(host=host, method=method, target=target):
+                        self.assertEqual(http_status(port, host, method, target), 200)
+                for method, target in self.REFUSED:
+                    with self.subTest(host=host, method=method, target=target):
+                        self.assertIn(
+                            http_status(port, host, method, target, b"x=1"),
+                            (403, 404),
+                        )
+
+    @unittest.skipUnless(
+        shutil.which("httpd") or shutil.which("apache2"), "no Apache to test with"
+    )
     def test_apache_refuses_path_info_after_a_script(self):
         with zabbix_apache(self, self.rendered) as port:
             for host in ("rewse.jp", self.HOSTNAME):

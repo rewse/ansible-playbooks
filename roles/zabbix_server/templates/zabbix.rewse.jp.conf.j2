@@ -16,9 +16,9 @@
 # zabbix-web filter counts only POST. Apache merges <If> after the Require
 # lines of its <Location>, so its Require all denied replaces them.
 #
-# AcceptPathInfo Off is also the one in zabbix-api.conf: a script followed by
-# path info answers 404, so every login reaches the zabbix-web filter under
-# the script name it reads.
+# AcceptPathInfo Off and the second <If> are also the ones in zabbix-api.conf:
+# a script followed by path info is refused under mod_php and php-fpm alike, so
+# every login reaches the zabbix-web filter under the script name it reads.
 <VirtualHost *:443>
     ServerAdmin hostmaster@rewse.jp
     ServerName {{ zabbix_server_hostname }}
@@ -35,6 +35,9 @@
         Require ip {{ networks.home_private_ipv6 }}
         Require ip {{ networks.office_public_ipv4 | join(' ') }}
         <If "%{REQUEST_METHOD} != 'POST' && %{REQUEST_URI} =~ m#^/zabbix(/(index(_mfa)?\.php(/.*)?)?)?$# && %{QUERY_STRING} =~ /(^|&)[^&=]*((e|%65)(n|%6e)(t|%74)(e|%65)(r|%72)|(p|%70)(a|%61)(s|%73)(s|%73)(w|%77)(o|%6f)(r|%72)(d|%64))/i">
+            Require all denied
+        </If>
+        <If "%{REQUEST_URI} =~ m#\.php/#">
             Require all denied
         </If>
     </Location>

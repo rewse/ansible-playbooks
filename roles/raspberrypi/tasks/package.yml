@@ -8,6 +8,7 @@
       - mosquitto-clients
       - nfs-common
       - pi-bluetooth
+      - piboot-try
       - snmp
       - snmp-mibs-downloader
 

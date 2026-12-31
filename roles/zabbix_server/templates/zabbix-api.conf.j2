@@ -33,13 +33,14 @@
 # space. unescape() would return the string unchanged on any malformed escape.
 # zabbix.rewse.jp repeats the rule inside its own <Location>.
 #
-# AcceptPathInfo Off answers 404 for any script under /zabbix followed by path
-# info, such as /zabbix/index.php/x. PHP would otherwise run the script while
-# Apache logs %U with the suffix, which the zabbix-web filter does not read as
-# the login page. mod_php checks this setting before it runs a script;
-# php-fpm behind proxy_fcgi ignores it and would need an <If> on the path
-# instead. The only frontend script that needs path info is api_scim.php, and
-# SCIM provisioning is not used. zabbix.rewse.jp repeats the setting too.
+# Path info after any script under /zabbix, such as /zabbix/index.php/x, is
+# refused. PHP would otherwise run the script while Apache logs %U with the
+# suffix, which the zabbix-web filter does not read as the login page.
+# AcceptPathInfo Off answers 404 where mod_php runs the frontend. The package
+# hands PHP to php-fpm through proxy_fcgi from Ubuntu 26.04, which ignores that
+# setting, so the second <If> denies any decoded path with a slash after .php.
+# The only frontend script that needs path info is api_scim.php, and SCIM
+# provisioning is not used. zabbix.rewse.jp repeats both.
 <Location "/zabbix">
     AcceptPathInfo Off
     Require ip 127.0.0.1
@@ -50,6 +51,9 @@
     Require ip {{ networks.home_private_ipv6 }}
     Require ip {{ networks.office_public_ipv4 | join(' ') }}
     <If "%{REQUEST_METHOD} != 'POST' && %{REQUEST_URI} =~ m#^/zabbix(/(index(_mfa)?\.php(/.*)?)?)?$# && %{QUERY_STRING} =~ /(^|&)[^&=]*((e|%65)(n|%6e)(t|%74)(e|%65)(r|%72)|(p|%70)(a|%61)(s|%73)(s|%73)(w|%77)(o|%6f)(r|%72)(d|%64))/i">
+        Require all denied
+    </If>
+    <If "%{REQUEST_URI} =~ m#\.php/#">
         Require all denied
     </If>
 </Location>

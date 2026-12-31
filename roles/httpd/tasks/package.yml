@@ -18,6 +18,11 @@
       - php
       - php-mysql
 
+- name: package | Enable the PHP module
+  community.general.apache2_module:
+    name: php{{ httpd_php_version }}
+  notify: Restart Apache
+
 - name: package | Enable Apache modules
   community.general.apache2_module:
     name: "{{ item }}"
@@ -27,3 +32,12 @@
     - ssl
     - status
   notify: Reload Apache
+
+- name: package | Disable PHP modules of other releases
+  # A release upgrade removes the old libapache2-mod-php but leaves its
+  # mods-enabled links, and Apache then fails to load the missing module.
+  ansible.builtin.file:
+    path: /etc/apache2/mods-enabled/php{{ item.0 }}.{{ item.1 }}
+    state: absent
+  loop: "{{ httpd_php_versions.values() | reject('equalto', httpd_php_version) | product(['conf', 'load']) | list }}"
+  notify: Restart Apache
