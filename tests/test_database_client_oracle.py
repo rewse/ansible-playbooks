@@ -31,6 +31,14 @@ class OracleLibaioTest(unittest.TestCase):
         self.assertEqual(
             first["ansible.builtin.apt"], {"name": "libaio1t64", "state": "present"}
         )
+        self.assertEqual(first["register"], "__database_client_oracle_libaio")
+
+    def test_link_is_skipped_only_when_a_dry_run_predicts_the_install(self):
+        link = by_name()["oracle | Link libaio.so.1"]
+        self.assertEqual(
+            link["when"],
+            "not (ansible_check_mode and __database_client_oracle_libaio is changed)",
+        )
 
     def test_libaio_is_linked_under_the_name_instant_client_loads(self):
         link = by_name()["oracle | Link libaio.so.1"]
