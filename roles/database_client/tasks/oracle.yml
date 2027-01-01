@@ -1,4 +1,21 @@
 ---
+- name: oracle | Install libaio
+  ansible.builtin.apt:
+    name: libaio1t64
+    state: present
+  register: __database_client_oracle_libaio
+
+# Instant Client loads libaio.so.1, but the time64 package ships only
+# libaio.so.1t64. The loader finds the link in the system directory without an
+# ld.so.cache rebuild.
+- name: oracle | Link libaio.so.1
+  ansible.builtin.file:
+    src: /usr/lib/{{ ansible_facts['architecture'] }}-linux-gnu/libaio.so.1t64
+    dest: /usr/lib/{{ ansible_facts['architecture'] }}-linux-gnu/libaio.so.1
+    state: link
+  # A dry run that predicts the install has no libaio.so.1t64 to link to.
+  when: not (ansible_check_mode and __database_client_oracle_libaio is changed)
+
 - name: oracle | Find instantclient directories
   ansible.builtin.find:
     paths: /srv
