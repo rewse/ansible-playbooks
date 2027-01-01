@@ -1,4 +1,10 @@
 {{ ansible_managed | comment }}
+{#
+  Ubuntu's ubuntu-ntp-pools.sources marks its NTS pools prefer, so chrony
+  selects them over any source without the option. prefer here lets these
+  closer servers compete; the default authselectmode mix still gives the NTS
+  sources require and trust, so these are used only while they agree.
+#}
 {% for server in raspberrypi_ntp_servers %}
-server {{ server }} iburst
+server {{ server }} iburst prefer
 {% endfor %}

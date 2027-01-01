@@ -30,7 +30,11 @@ class NtpTest(unittest.TestCase):
         self.assertTrue(out.startswith("# Ansible managed"))
         lines = [line for line in out.splitlines() if line and not line.startswith("#")]
         self.assertEqual(
-            lines, ["server ntp.jst.mfeed.ad.jp iburst", "server ntp.nict.jp iburst"]
+            lines,
+            [
+                "server ntp.jst.mfeed.ad.jp iburst prefer",
+                "server ntp.nict.jp iburst prefer",
+            ],
         )
 
     def test_tasks(self):
