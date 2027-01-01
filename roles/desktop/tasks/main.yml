@@ -4,6 +4,11 @@
   tags:
     - desktop_package
 
+- name: Import network tasks
+  ansible.builtin.import_tasks: network.yml
+  tags:
+    - desktop_network
+
 - name: Import terminal tasks
   ansible.builtin.import_tasks: terminal.yml
   tags:

@@ -1,0 +1,9 @@
+---
+# ubuntu-desktop's ubuntu-settings has netplan hand every interface to
+# NetworkManager, which leaves systemd-networkd nothing to wait for:
+# systemd-networkd-wait-online times out at boot and marks the system degraded.
+# NetworkManager-wait-online holds network-online.target instead.
+- name: network | Disable systemd-networkd-wait-online
+  ansible.builtin.systemd_service:
+    name: systemd-networkd-wait-online.service
+    enabled: false
