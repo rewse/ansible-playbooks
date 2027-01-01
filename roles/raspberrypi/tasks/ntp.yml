@@ -12,11 +12,3 @@
     enabled: true
     state: started
   when: not (ansible_check_mode and __raspberrypi_chrony is changed)
-
-# Ubuntu's NTS pools get require under chrony's default authselectmode mix, so
-# unauthenticated servers added beside them never discipline the clock.
-- name: ntp | Remove legacy NTP servers
-  ansible.builtin.file:
-    path: /etc/chrony/sources.d/ntp.sources
-    state: absent
-  notify: Restart chrony

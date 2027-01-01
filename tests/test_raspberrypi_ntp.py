@@ -27,7 +27,6 @@ class NtpTest(unittest.TestCase):
             [
                 "ntp | Install Chrony",
                 "ntp | Start Chrony",
-                "ntp | Remove legacy NTP servers",
             ],
         )
         install = tasks["ntp | Install Chrony"]
@@ -43,16 +42,10 @@ class NtpTest(unittest.TestCase):
             ("chrony", True, "started"),
         )
         self.assertEqual(start["when"], CHECK_GUARD)
-        remove = tasks["ntp | Remove legacy NTP servers"]
-        self.assertEqual(
-            remove["ansible.builtin.file"],
-            {"path": "/etc/chrony/sources.d/ntp.sources", "state": "absent"},
-        )
-        self.assertEqual(remove["notify"], "Restart chrony")
 
     def test_handlers(self):
         names = [handler["name"] for handler in yaml.safe_load(HANDLERS.read_text())]
-        self.assertIn("Restart chrony", names)
+        self.assertNotIn("Restart chrony", names)
         self.assertNotIn("Restart systemd-timesyncd", names)
 
 

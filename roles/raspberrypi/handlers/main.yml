@@ -63,11 +63,6 @@
   when: ansible_facts.services['smbd.service'].state | default('') == 'running'
   listen: Republish mDNS
 
-- name: Restart chrony
-  ansible.builtin.systemd:
-    name: chrony
-    state: restarted
-
 - name: Restart dphys-swapfile
   ansible.builtin.systemd:
     name: dphys-swapfile
